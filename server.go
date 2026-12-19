@@ -1,0 +1,307 @@
+package main
+
+import (
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed ui
+var uiFS embed.FS
+
+const appVersion = "2.0.0"
+
+type Server struct {
+	token string
+	port  int
+
+	mu        sync.Mutex
+	store     *Store
+	ipc       IPC
+	active    string // profile ID currently shown on Discord
+	start     int64  // timer start (unix seconds)
+	lastErr   string
+	lastPing  time.Time
+	windowOn  bool
+	quit      chan struct{}
+	keepAlive bool // dev mode: never exit on its own
+	autoOn    string // launcher profile switched on by itself
+	autoFrom  string // what was showing before that
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) hostOK(r *http.Request) bool {
+	return r.Host == fmt.Sprintf("127.0.0.1:%d", s.port) || r.Host == fmt.Sprintf("localhost:%d", s.port)
+}
+
+func (s *Server) authed(r *http.Request) bool {
+	c, err := r.Cookie("dst")
+	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.token)) == 1
+}
+
+func (s *Server) api(method string, fn func(w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.hostOK(r) || !s.authed(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.Method != method || (method == "POST" && r.Header.Get("X-DStatus") != "1") {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		fn(w, r)
+	}
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(uiFS, "ui")
+	static := http.FileServer(http.FS(sub))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if !s.hostOK(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if t := r.URL.Query().Get("t"); t != "" && subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) == 1 {
+			http.SetCookie(w, &http.Cookie{Name: "dst", Value: s.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		if !s.authed(r) {
+			http.Error(w, "Open Discord Status from its icon.", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'")
+		static.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("/api/state", s.api("GET", s.hState))
+	mux.HandleFunc("/api/save", s.api("POST", s.hSave))
+	mux.HandleFunc("/api/apply", s.api("POST", s.hApply))
+	mux.HandleFunc("/api/clear", s.api("POST", s.hClear))
+	mux.HandleFunc("/api/quit", s.api("POST", s.hQuit))
+	mux.HandleFunc("/api/ping", s.api("POST", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.lastPing, s.windowOn = time.Now(), true
+		s.mu.Unlock()
+		writeJSON(w, map[string]any{"ok": true})
+	}))
+	mux.HandleFunc("/api/bye", func(w http.ResponseWriter, r *http.Request) {
+		if s.hostOK(r) && s.authed(r) {
+			s.mu.Lock()
+			s.windowOn = false
+			s.mu.Unlock()
+		}
+	})
+	return mux
+}
+
+type stateView struct {
+	Store     *Store `json:"store"`
+	Active    string `json:"active"`
+	Start     int64  `json:"start"`
+	Connected bool   `json:"connected"`
+	User      string `json:"user"`
+	Error     string `json:"error"`
+	Version   string `json:"version"`
+}
+
+func (s *Server) view() stateView {
+	return stateView{Store: s.store, Active: s.active, Start: s.start, Connected: s.ipc.Connected(),
+		User: s.ipc.User, Error: s.lastErr, Version: appVersion}
+}
+
+func (s *Server) hState(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	writeJSON(w, s.view())
+}
+
+func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
+	var in Store
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "bad data", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seen := map[string]bool{}
+	var ps []Profile
+	for _, p := range in.Profiles {
+		p.ID = strings.TrimSpace(p.ID)
+		if p.ID == "" || seen[p.ID] || len(ps) >= 60 {
+			continue
+		}
+		seen[p.ID] = true
+		ps = append(ps, p)
+	}
+	s.store.AppID, s.store.AppName, s.store.AutoApply = strings.TrimSpace(in.AppID), strings.TrimSpace(in.AppName), in.AutoApply
+	s.store.Profiles = ps
+	err := s.store.save()
+	v := s.view()
+	writeJSON(w, map[string]any{"ok": err == nil, "state": v})
+}
+
+// applyLocked sends a profile to Discord. If this Discord doesn't know
+// status_display_type yet, it sends again without it and remembers that.
+func (s *Server) applyLocked(id string, keepTimer bool) error {
+	p := s.store.find(id)
+	if p == nil {
+		return fmt.Errorf("that profile no longer exists")
+	}
+	start := time.Now().Unix()
+	if keepTimer && s.active == id && s.start > 0 {
+		start = s.start
+	}
+	withShow := s.store.StatusFixOK == nil || *s.store.StatusFixOK
+	act, probs := p.Build(s.store, start, withShow)
+	if len(probs) > 0 {
+		return fmt.Errorf("%s", strings.Join(probs, "\n"))
+	}
+	err := s.ipc.SetActivity(p.clientID(s.store), act)
+	if err != nil && withShow && act["status_display_type"] != nil && strings.Contains(err.Error(), "didn't accept") {
+		delete(act, "status_display_type")
+		if err2 := s.ipc.SetActivity(p.clientID(s.store), act); err2 == nil {
+			f := false
+			s.store.StatusFixOK = &f
+			err = nil
+		}
+	} else if err == nil && act["status_display_type"] != nil && s.store.StatusFixOK == nil {
+		t := true
+		s.store.StatusFixOK = &t
+	}
+	if err != nil {
+		return err
+	}
+	s.active, s.start = id, start
+	s.store.LastActive = id
+	_ = s.store.save()
+	return nil
+}
+
+func (s *Server) hApply(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := s.applyLocked(in.ID, true)
+	s.lastErr = ""
+	if err != nil {
+		s.lastErr = err.Error()
+	}
+	writeJSON(w, map[string]any{"ok": err == nil, "error": s.lastErr, "state": s.view()})
+}
+
+func (s *Server) clearLocked() error {
+	if s.active == "" {
+		return nil
+	}
+	p := s.store.find(s.active)
+	id := s.store.AppID
+	if p != nil {
+		id = p.clientID(s.store)
+	}
+	err := s.ipc.SetActivity(id, nil)
+	s.active, s.start = "", 0
+	s.ipc.Close()
+	return err
+}
+
+func (s *Server) hClear(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.clearLocked()
+	s.lastErr = ""
+	writeJSON(w, map[string]any{"ok": true, "state": s.view()})
+}
+
+func (s *Server) hQuit(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	_ = s.clearLocked()
+	s.mu.Unlock()
+	writeJSON(w, map[string]any{"ok": true})
+	go func() { time.Sleep(300 * time.Millisecond); close(s.quit) }()
+}
+
+// watch keeps the status alive if Discord restarts, and closes the app when
+// its window is gone and no status is showing.
+func (s *Server) watch() {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	idle := 0
+	for {
+		select {
+		case <-s.quit:
+			return
+		case <-t.C:
+		}
+		s.mu.Lock()
+		if s.active != "" && !s.ipc.Connected() {
+			if err := s.applyLocked(s.active, true); err != nil {
+				s.lastErr = "Reconnecting to Discord: " + err.Error()
+			} else {
+				s.lastErr = ""
+			}
+		}
+		s.checkLaunchersLocked()
+		window := s.windowOn && time.Since(s.lastPing) < 20*time.Second
+		showing := s.active != ""
+		s.mu.Unlock()
+		if window || showing || s.keepAlive {
+			idle = 0
+			continue
+		}
+		if idle++; idle >= 3 {
+			return
+		}
+	}
+}
+
+// checkLaunchersLocked shows a launcher's profile while that launcher is
+// open, then puts back what was showing before once it closes.
+func (s *Server) checkLaunchersLocked() {
+	run := runningExes()
+	var open *Profile
+	for i := range s.store.Profiles {
+		p := &s.store.Profiles[i]
+		if l := strings.ToLower(strings.TrimSpace(p.Launcher)); l != "" && run[l] {
+			open = p
+			break
+		}
+	}
+	if open != nil {
+		if s.autoOn == open.ID {
+			return // already switched; if they picked something else by hand, leave it
+		}
+		if s.autoOn == "" {
+			s.autoFrom = s.active
+		}
+		if err := s.applyLocked(open.ID, true); err == nil {
+			s.autoOn = open.ID
+		}
+		return
+	}
+	if s.autoOn == "" {
+		return
+	}
+	if s.active == s.autoOn {
+		if s.autoFrom != "" && s.store.find(s.autoFrom) != nil {
+			_ = s.applyLocked(s.autoFrom, false)
+		} else {
+			_ = s.clearLocked()
+		}
+	}
+	s.autoOn, s.autoFrom = "", ""
+}

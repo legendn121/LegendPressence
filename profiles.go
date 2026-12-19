@@ -1,0 +1,260 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// Profile is one saved status, like "Minecraft" or "Writing poetry".
+type Profile struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Icon       string `json:"icon"`       // built-in art key used for the sidebar and preview
+	AppID      string `json:"appId"`      // optional: overrides the main Application ID
+	Type       int    `json:"type"`       // 0 Playing, 2 Listening to, 3 Watching, 5 Competing in
+	Show       int    `json:"show"`       // what the member list shows: 0 app name, 1 second line, 2 description
+	Details    string `json:"details"`    // description (first line)
+	State      string `json:"state"`      // second line
+	LargeImage string `json:"largeImage"` // asset key or https link
+	LargeText  string `json:"largeText"`
+	SmallImage string `json:"smallImage"`
+	SmallText  string `json:"smallText"`
+	Timer      bool   `json:"timer"`
+	Button1    string `json:"button1"`
+	Button1URL string `json:"button1Url"`
+	Button2    string `json:"button2"`
+	Button2URL string `json:"button2Url"`
+	Launcher   string `json:"launcher,omitempty"` // exe name: shown by itself while that app is open
+}
+
+type Store struct {
+	AppID       string    `json:"appId"`
+	AppName     string    `json:"appName"` // what the user named their Discord application, for the preview
+	Profiles    []Profile `json:"profiles"`
+	LastActive  string    `json:"lastActive"`
+	AutoApply   bool      `json:"autoApply"`
+	StatusFixOK *bool     `json:"statusFixOk,omitempty"`
+	Launchers   bool      `json:"launchersAdded"` // launcher profiles were added once // false if this Discord version rejected status_display_type
+}
+
+var storeMu sync.Mutex
+
+func dataDir() string {
+	if d := os.Getenv("DSTATUS_DATA"); d != "" {
+		return d
+	}
+	base, _ := os.UserConfigDir()
+	return filepath.Join(base, "DiscordStatusApp")
+}
+
+func storePath() string { return filepath.Join(dataDir(), "profiles.json") }
+
+// Launcher profiles switch on by themselves while that launcher is open.
+func launcherProfiles() []Profile {
+	return []Profile{
+		{ID: "prism", Name: "Prism Launcher", Icon: "minecraft", Type: 0, Show: 2, Details: "On Prism Launcher", State: "Minecraft", LargeImage: "https://github.com/PrismLauncher.png", LargeText: "Prism Launcher", Timer: true, Launcher: "prismlauncher.exe"},
+		{ID: "modrinth", Name: "Modrinth App", Icon: "minecraft", Type: 0, Show: 2, Details: "On Modrinth", State: "Minecraft", LargeImage: "https://github.com/modrinth.png", LargeText: "Modrinth App", Timer: true, Launcher: "modrinth app.exe"},
+		{ID: "curseforge", Name: "CurseForge", Icon: "minecraft", Type: 0, Show: 2, Details: "On CurseForge", State: "Minecraft", LargeImage: "https://www.curseforge.com/favicon.png", LargeText: "CurseForge", Timer: true, Launcher: "curseforge.exe"},
+	}
+}
+
+func defaultProfiles() []Profile {
+	return []Profile{
+		{ID: "minecraft", Name: "Minecraft", Icon: "minecraft", Type: 0, Show: 2, Details: "Minecraft", State: "Survival", LargeImage: "minecraft", LargeText: "Minecraft", Timer: true},
+		{ID: "poetry", Name: "Poetry", Icon: "poetry", Type: 0, Show: 2, Details: "Poetry", State: "Writing poetry", LargeImage: "poetry", Timer: true},
+		{ID: "gaming", Name: "Gaming", Icon: "gaming", Type: 0, Show: 2, Details: "Gaming", State: "Just vibing", LargeImage: "gaming", Timer: true},
+		{ID: "music", Name: "Listening", Icon: "music", Type: 2, Show: 2, Details: "Some good music", State: "On Spotify", LargeImage: "music", Timer: false},
+		{ID: "watching", Name: "Watching", Icon: "watching", Type: 3, Show: 2, Details: "A movie", State: "Do not disturb", LargeImage: "watching", Timer: true},
+		{ID: "live", Name: "Live on TikTok", Icon: "live", Type: 0, Show: 2, Details: "Live on TikTok", State: "Minecraft stream", LargeImage: "live", Timer: true, Button1: "Watch the stream", Button1URL: "https://www.tiktok.com/"},
+		{ID: "studying", Name: "Studying", Icon: "studying", Type: 0, Show: 2, Details: "Studying", State: "Locked in", LargeImage: "studying", Timer: true},
+		{ID: "coding", Name: "Coding", Icon: "coding", Type: 0, Show: 2, Details: "Coding", State: "Building an app", LargeImage: "coding", Timer: true},
+	}
+}
+
+// loadStore reads profiles.json, or builds it from the old app's settings.json.
+func loadStore() *Store {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	s := &Store{}
+	if b, err := os.ReadFile(storePath()); err == nil && json.Unmarshal(b, s) == nil && len(s.Profiles) > 0 {
+		if !s.Launchers {
+			s.Launchers = true
+			for _, lp := range launcherProfiles() {
+				if s.find(lp.ID) == nil {
+					s.Profiles = append(s.Profiles, lp)
+				}
+			}
+		}
+		return s
+	}
+	s.Profiles = append(defaultProfiles(), launcherProfiles()...)
+	s.Launchers = true
+	s.LastActive = "minecraft"
+	// Old app: %APPDATA%\DiscordStatusApp\settings.json (fields are capitalised).
+	var old struct {
+		AppId, Details, State, LargeImage, LargeText, SmallImage, SmallText string
+		ActivityType                                                        int
+		ShowTimer, ApplyOnStart                                             bool
+		Button1Label, Button1Url, Button2Label, Button2Url                  string
+	}
+	if b, err := os.ReadFile(filepath.Join(dataDir(), "settings.json")); err == nil && json.Unmarshal(b, &old) == nil {
+		s.AppID = strings.TrimSpace(old.AppId)
+		if strings.TrimSpace(old.Details+old.State+old.LargeImage) != "" {
+			p := Profile{ID: "previous", Name: "My old status", Icon: "legend", Type: old.ActivityType, Show: 0,
+				Details: old.Details, State: old.State, LargeImage: old.LargeImage, LargeText: old.LargeText,
+				SmallImage: old.SmallImage, SmallText: old.SmallText, Timer: old.ShowTimer,
+				Button1: old.Button1Label, Button1URL: old.Button1Url, Button2: old.Button2Label, Button2URL: old.Button2Url}
+			s.Profiles = append([]Profile{p}, s.Profiles...)
+		}
+		s.AutoApply = old.ApplyOnStart
+	}
+	return s
+}
+
+func (s *Store) save() error {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	tmp := storePath() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, storePath())
+}
+
+func (s *Store) find(id string) *Profile {
+	for i := range s.Profiles {
+		if s.Profiles[i].ID == id {
+			return &s.Profiles[i]
+		}
+	}
+	return nil
+}
+
+var (
+	reAppID = regexp.MustCompile(`^\d{17,20}$`)
+	reKey   = regexp.MustCompile(`^[A-Za-z0-9_\-\.]+$`)
+)
+
+func (p *Profile) clientID(s *Store) string {
+	if id := strings.TrimSpace(p.AppID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(s.AppID)
+}
+
+// Build turns a profile into Discord's activity, or returns plain-language problems.
+func (p *Profile) Build(s *Store, start int64, withShow bool) (map[string]any, []string) {
+	var probs []string
+	if !reAppID.MatchString(p.clientID(s)) {
+		probs = append(probs, "Add your Application ID first (a 17 to 20 digit number from the Discord Developer Portal).")
+	}
+	a := map[string]any{}
+	switch p.Type {
+	case 2, 3, 5:
+		a["type"] = p.Type
+	}
+	text(a, "details", p.Details, "Description", &probs)
+	text(a, "state", p.State, "Second line", &probs)
+	if withShow && (p.Show == 1 || p.Show == 2) {
+		a["status_display_type"] = p.Show
+	}
+	if p.Timer && start > 0 {
+		a["timestamps"] = map[string]any{"start": start}
+	}
+	as := map[string]any{}
+	image(as, "large_image", p.LargeImage, "Big picture", &probs)
+	image(as, "small_image", p.SmallImage, "Small picture", &probs)
+	if _, ok := as["large_image"]; ok {
+		text(as, "large_text", p.LargeText, "Big picture hover text", &probs)
+	}
+	if _, ok := as["small_image"]; ok {
+		text(as, "small_text", p.SmallText, "Small picture hover text", &probs)
+		if _, big := as["large_image"]; !big {
+			probs = append(probs, "Discord only shows the small picture when there's also a big picture.")
+		}
+	}
+	if len(as) > 0 {
+		a["assets"] = as
+	}
+	var bs []any
+	button(&bs, p.Button1, p.Button1URL, "Button 1", &probs)
+	button(&bs, p.Button2, p.Button2URL, "Button 2", &probs)
+	if len(bs) > 0 {
+		a["buttons"] = bs
+	}
+	_, d := a["details"]
+	_, st := a["state"]
+	_, im := a["assets"]
+	if !d && !st && !im {
+		probs = append(probs, "Type a description or add a picture first.")
+	}
+	if p.Show == 2 && !d {
+		probs = append(probs, "You chose to show the description in the member list, so type a description.")
+	}
+	if p.Show == 1 && !st {
+		probs = append(probs, "You chose to show the second line in the member list, so type a second line.")
+	}
+	return a, probs
+}
+
+func text(m map[string]any, key, v, name string, probs *[]string) {
+	v = strings.TrimSpace(v)
+	switch n := len([]rune(v)); {
+	case n == 0:
+	case n < 2:
+		*probs = append(*probs, name+" needs at least 2 characters.")
+	case n > 128:
+		*probs = append(*probs, fmt.Sprintf("%s can be at most 128 characters (it has %d).", name, n))
+	default:
+		m[key] = v
+	}
+}
+
+func isURL(v string) bool {
+	l := strings.ToLower(v)
+	return strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://")
+}
+
+func image(m map[string]any, key, v, name string, probs *[]string) {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "":
+	case len(v) > 256:
+		*probs = append(*probs, name+": the link is too long (Discord allows 256 characters).")
+	case isURL(v):
+		if !strings.HasPrefix(strings.ToLower(v), "https://") {
+			*probs = append(*probs, name+": the link must start with https://")
+		} else {
+			m[key] = v
+		}
+	case reKey.MatchString(v):
+		m[key] = strings.ToLower(v)
+	default:
+		*probs = append(*probs, name+": use a picture name from Art Assets, or a link starting with https://")
+	}
+}
+
+func button(list *[]any, label, url, name string, probs *[]string) {
+	label, url = strings.TrimSpace(label), strings.TrimSpace(url)
+	if label == "" && url == "" {
+		return
+	}
+	if n := len([]rune(label)); n == 0 || n > 32 {
+		*probs = append(*probs, name+": the text needs 1 to 32 characters.")
+		return
+	}
+	if !strings.HasPrefix(strings.ToLower(url), "https://") || len(url) > 512 {
+		*probs = append(*probs, name+": the link must start with https://")
+		return
+	}
+	*list = append(*list, map[string]any{"label": label, "url": url})
+}

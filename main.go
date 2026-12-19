@@ -1,0 +1,102 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+)
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+type instance struct {
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+}
+
+func instancePath() string { return filepath.Join(dataDir(), "instance.json") }
+
+func main() {
+	port, dev := 0, false
+	token := ""
+	for i := 1; i < len(os.Args); i++ {
+		switch os.Args[i] {
+		case "--port":
+			if i+1 < len(os.Args) {
+				i++
+				port, _ = strconv.Atoi(os.Args[i])
+			}
+		case "--token":
+			if i+1 < len(os.Args) {
+				i++
+				token = os.Args[i]
+			}
+		case "--dev":
+			dev = true
+		}
+	}
+
+	// Already running (maybe in the background, keeping a status up): open its window.
+	if !acquireSingleInstance() {
+		var in instance
+		if b, err := os.ReadFile(instancePath()); err == nil && json.Unmarshal(b, &in) == nil && in.Port > 0 {
+			if _, _, err := openAppWindow(fmt.Sprintf("http://127.0.0.1:%d/?t=%s", in.Port, in.Token)); err == nil {
+				if windowDone != nil {
+					<-windowDone // keep this window open until it's closed
+				}
+				return
+			}
+		}
+		showMessage("Discord Status", "Discord Status is already open.")
+		return
+	}
+
+	if token == "" {
+		token = randomHex(16)
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		showMessage("Discord Status", "Could not start: "+err.Error())
+		return
+	}
+	s := &Server{token: token, port: ln.Addr().(*net.TCPAddr).Port, store: loadStore(), quit: make(chan struct{}), keepAlive: dev}
+	_ = os.MkdirAll(dataDir(), 0o755)
+	b, _ := json.Marshal(instance{Port: s.port, Token: token})
+	_ = os.WriteFile(instancePath(), b, 0o600)
+	defer os.Remove(instancePath())
+	go func() { _ = http.Serve(ln, s.routes()) }()
+
+	if s.store.AutoApply && s.store.LastActive != "" {
+		s.mu.Lock()
+		if err := s.applyLocked(s.store.LastActive, false); err != nil {
+			s.lastErr = err.Error()
+		}
+		s.mu.Unlock()
+	}
+
+	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", s.port, token)
+	if dev {
+		fmt.Println(url)
+	} else {
+		if _, _, err := openAppWindow(url); err != nil {
+			showMessage("Discord Status", "Could not open a window ("+err.Error()+").\n\nOpen this address in a browser:\n"+url)
+		}
+		s.mu.Lock()
+		s.lastPing, s.windowOn = time.Now(), true // give the window time to load
+		s.mu.Unlock()
+	}
+	s.watch()
+	s.mu.Lock()
+	_ = s.clearLocked()
+	s.mu.Unlock()
+}
