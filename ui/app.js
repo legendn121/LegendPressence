@@ -28,7 +28,10 @@ function save() {
   }, 500);
 }
 
-function setState(st) { S = st; if (!sel || !prof()) sel = S.active || S.store.lastActive || (S.store.profiles[0] || {}).id; render(); }
+let themed = false;
+function setState(st) {
+  S = st;
+  if (!themed) { themed = true; Themes.init(() => S.store.theme, t => { S.store.theme = t; save(); }); } if (!sel || !prof()) sel = S.active || S.store.lastActive || (S.store.profiles[0] || {}).id; render(); }
 
 function render() {
   $('#ver').textContent = 'Version ' + S.version;
@@ -117,6 +120,7 @@ function settingsPage() {
         h('li', { text: 'Go to Rich Presence, then Art Assets.' }),
         h('li', {}, 'Upload the pictures from the Art Assets folder. Keep their names (minecraft, poetry, gaming…).', h('div', { style: 'margin:6px 0 4px' }, h('button', { onclick: exportArt }, 'Save the pictures to a folder'))),
         h('li', { text: 'Save. New pictures can take a few minutes to show up on Discord.' }))),
+    h('div', { class: 'box' }, h('h3', { text: 'Theme' }), h('p', { class: 'sub', text: 'Pick the look you like. It is saved for next time.' }), Themes.picker()),
     h('div', { class: 'box' }, h('h3', { text: 'Start-up' }),
       toggle('Show my last status when this app opens', st.autoApply, v => { st.autoApply = v; save(); })),
     h('div', { class: 'box' }, h('h3', { text: 'Close' }), h('p', { class: 'sub', text: 'Closing the window keeps your status on Discord. This stops it and closes the app.' }),

@@ -152,6 +152,9 @@ func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.AppID, s.store.AppName, s.store.AutoApply = strings.TrimSpace(in.AppID), strings.TrimSpace(in.AppName), in.AutoApply
 	s.store.Profiles = ps
+	if in.Theme != nil && len(in.Theme.Mode) <= 20 && len(in.Theme.Accent) <= 20 {
+		s.store.Theme = in.Theme
+	}
 	err := s.store.save()
 	v := s.view()
 	writeJSON(w, map[string]any{"ok": err == nil, "state": v})

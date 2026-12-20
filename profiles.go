@@ -41,8 +41,15 @@ type Store struct {
 	Profiles    []Profile `json:"profiles"`
 	LastActive  string    `json:"lastActive"`
 	AutoApply   bool      `json:"autoApply"`
-	StatusFixOK *bool     `json:"statusFixOk,omitempty"`
-	Launchers   bool      `json:"launchersAdded"` // launcher profiles were added once // false if this Discord version rejected status_display_type
+	StatusFixOK *bool     `json:"statusFixOk,omitempty"` // false if this Discord version rejected status_display_type
+	Launchers   bool      `json:"launchersAdded"`        // launcher profiles were added once
+	Theme       *Theme    `json:"theme,omitempty"`       // the look picked in Settings
+}
+
+// Theme is a mode (the greys) plus an accent colour, both picked in Settings.
+type Theme struct {
+	Mode   string `json:"mode"`
+	Accent string `json:"accent"`
 }
 
 var storeMu sync.Mutex
@@ -95,9 +102,27 @@ func loadStore() *Store {
 		}
 		return s
 	}
-	s.Profiles = append(defaultProfiles(), launcherProfiles()...)
+	// The installer can leave a note about how to start: with the ready-made
+	// profiles (the default), with or without the launcher ones, or empty.
+	first := struct {
+		Profiles  string `json:"profiles"`
+		Launchers *bool  `json:"launchers"`
+	}{}
+	if b, err := os.ReadFile(filepath.Join(dataDir(), "first-run.json")); err == nil {
+		_ = json.Unmarshal(b, &first)
+		_ = os.Remove(filepath.Join(dataDir(), "first-run.json"))
+	}
+	if first.Profiles == "empty" {
+		s.Profiles = []Profile{{ID: "my-status", Name: "My status", Icon: "legend", Type: 0, Show: 2, LargeImage: "legend", Timer: true}}
+		s.LastActive = "my-status"
+	} else {
+		s.Profiles = defaultProfiles()
+		if first.Launchers == nil || *first.Launchers {
+			s.Profiles = append(s.Profiles, launcherProfiles()...)
+		}
+		s.LastActive = "minecraft"
+	}
 	s.Launchers = true
-	s.LastActive = "minecraft"
 	// Old app: %APPDATA%\DiscordStatusApp\settings.json (fields are capitalised).
 	var old struct {
 		AppId, Details, State, LargeImage, LargeText, SmallImage, SmallText string

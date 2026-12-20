@@ -27,7 +27,7 @@ type instance struct {
 func instancePath() string { return filepath.Join(dataDir(), "instance.json") }
 
 func main() {
-	port, dev := 0, false
+	port, dev, startup := 0, false, false
 	token := ""
 	for i := 1; i < len(os.Args); i++ {
 		switch os.Args[i] {
@@ -43,11 +43,16 @@ func main() {
 			}
 		case "--dev":
 			dev = true
+		case "--startup":
+			startup = true // started with Windows: no window, show the last status
 		}
 	}
 
 	// Already running (maybe in the background, keeping a status up): open its window.
 	if !acquireSingleInstance() {
+		if startup {
+			return
+		}
 		var in instance
 		if b, err := os.ReadFile(instancePath()); err == nil && json.Unmarshal(b, &in) == nil && in.Port > 0 {
 			if _, _, err := openAppWindow(fmt.Sprintf("http://127.0.0.1:%d/?t=%s", in.Port, in.Token)); err == nil {
@@ -69,14 +74,14 @@ func main() {
 		showMessage("Legend Presence", "Could not start: "+err.Error())
 		return
 	}
-	s := &Server{token: token, port: ln.Addr().(*net.TCPAddr).Port, store: loadStore(), quit: make(chan struct{}), keepAlive: dev}
+	s := &Server{token: token, port: ln.Addr().(*net.TCPAddr).Port, store: loadStore(), quit: make(chan struct{}), keepAlive: dev || startup}
 	_ = os.MkdirAll(dataDir(), 0o755)
 	b, _ := json.Marshal(instance{Port: s.port, Token: token})
 	_ = os.WriteFile(instancePath(), b, 0o600)
 	defer os.Remove(instancePath())
 	go func() { _ = http.Serve(ln, s.routes()) }()
 
-	if s.store.AutoApply && s.store.LastActive != "" {
+	if (s.store.AutoApply || startup) && s.store.LastActive != "" {
 		s.mu.Lock()
 		if err := s.applyLocked(s.store.LastActive, false); err != nil {
 			s.lastErr = err.Error()
@@ -87,7 +92,7 @@ func main() {
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", s.port, token)
 	if dev {
 		fmt.Println(url)
-	} else {
+	} else if !startup {
 		if _, _, err := openAppWindow(url); err != nil {
 			showMessage("Legend Presence", "Could not open a window ("+err.Error()+").\n\nOpen this address in a browser:\n"+url)
 		}
