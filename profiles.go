@@ -30,6 +30,9 @@ type Profile struct {
 	Button2    string `json:"button2"`
 	Button2URL string `json:"button2Url"`
 	Launcher   string `json:"launcher,omitempty"` // exe name: shown by itself while that app is open
+	DetailsURL string `json:"detailsUrl,omitempty"` // clicking the description opens this
+	StateURL   string `json:"stateUrl,omitempty"`   // clicking the second line opens this
+	LargeURL   string `json:"largeUrl,omitempty"`   // clicking the big picture opens this
 }
 
 type Store struct {
@@ -164,6 +167,12 @@ func (p *Profile) Build(s *Store, start int64, withShow bool) (map[string]any, [
 	}
 	text(a, "details", p.Details, "Description", &probs)
 	text(a, "state", p.State, "Second line", &probs)
+	if _, ok := a["details"]; ok {
+		link(a, "details_url", p.DetailsURL, "Description link", &probs)
+	}
+	if _, ok := a["state"]; ok {
+		link(a, "state_url", p.StateURL, "Second line link", &probs)
+	}
 	if withShow && (p.Show == 1 || p.Show == 2) {
 		a["status_display_type"] = p.Show
 	}
@@ -175,6 +184,7 @@ func (p *Profile) Build(s *Store, start int64, withShow bool) (map[string]any, [
 	image(as, "small_image", p.SmallImage, "Small picture", &probs)
 	if _, ok := as["large_image"]; ok {
 		text(as, "large_text", p.LargeText, "Big picture hover text", &probs)
+		link(as, "large_url", p.LargeURL, "Big picture link", &probs)
 	}
 	if _, ok := as["small_image"]; ok {
 		text(as, "small_text", p.SmallText, "Small picture hover text", &probs)
@@ -241,6 +251,19 @@ func image(m map[string]any, key, v, name string, probs *[]string) {
 	default:
 		*probs = append(*probs, name+": use a picture name from Art Assets, or a link starting with https://")
 	}
+}
+
+// link adds an optional https link that makes text or a picture clickable on Discord.
+func link(m map[string]any, key, v, name string, probs *[]string) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return
+	}
+	if !strings.HasPrefix(strings.ToLower(v), "https://") || len(v) > 256 {
+		*probs = append(*probs, name+": the link must start with https:// and be under 256 characters.")
+		return
+	}
+	m[key] = v
 }
 
 func button(list *[]any, label, url, name string, probs *[]string) {

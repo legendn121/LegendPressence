@@ -2,26 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Discord Status</title>
+<title>Legend Presence</title>
 <link rel="icon" href="art/face.png">
-<link rel="stylesheet" href="blocks/blocks.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <aside id="side">
-  <div class="brand"><img src="art/face.png" alt=""><div><b>Discord Status</b><small id="ver"></small></div></div>
+  <div class="brand"><img src="art/face.png" alt=""><div><b>Legend Presence</b><small id="ver"></small></div></div>
   <div class="side-label">Profiles</div>
   <nav id="profiles"></nav>
-  <button id="add" class="ghost">+ New profile</button>
-  <button id="settingsBtn" class="ghost">Settings</button>
-  <p class="made-by">Made by <b>Legend</b><br><span>LegendN121121@gmail.com</span></p>
+  <button id="add" class="nav-item">New profile</button>
+  <div class="side-foot">
+    <button id="settingsBtn" class="nav-item">Settings</button>
+    <p class="made-by">Made by <b>Legend</b><br><span>LegendN121121@gmail.com</span></p>
+  </div>
 </aside>
 
 <main id="main">
   <header id="top">
     <div id="pill" class="pill"><span class="dot"></span><span id="pillText">Not showing</span></div>
     <div class="spacer"></div>
-    <button id="stop" class="ghost" hidden>Stop showing</button>
+    <button id="stop" hidden>Stop showing</button>
     <button id="go" class="primary">Show on Discord</button>
   </header>
   <div id="err" class="err" hidden></div>
@@ -29,11 +30,14 @@
 </main>
 
 <aside id="previewCol">
-  <div class="side-label">How others see it</div>
+  <h2 class="pv-title">Preview</h2>
+  <p class="pv-sub">Roughly how other people see you on Discord.</p>
+  <div class="pv-label">Member list</div>
   <div class="member">
     <div class="avatar"><img src="art/face.png" alt=""><i></i></div>
     <div><b id="pvUser">You</b><small id="pvLine">Playing …</small></div>
   </div>
+  <div class="pv-label">Profile</div>
   <div class="card">
     <div class="card-banner"></div>
     <div class="card-body">
@@ -50,7 +54,7 @@
       <div id="pvButtons"></div>
     </div>
   </div>
-  <p class="hint">Pictures show on Discord once they're uploaded to your app's Art Assets, or if you use an https link.</p>
+  <p class="hint" id="pvHint"></p>
 </aside>
 
 <div id="toast"></div>

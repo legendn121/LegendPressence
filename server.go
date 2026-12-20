@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +18,7 @@ import (
 //go:embed ui
 var uiFS embed.FS
 
-const appVersion = "2.0.0"
+const appVersion = "1.1.0"
 
 type Server struct {
 	token string
@@ -79,7 +82,7 @@ func (s *Server) routes() http.Handler {
 			return
 		}
 		if !s.authed(r) {
-			http.Error(w, "Open Discord Status from its icon.", http.StatusForbidden)
+			http.Error(w, "Open Legend Presence from its icon.", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'")
@@ -90,6 +93,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/apply", s.api("POST", s.hApply))
 	mux.HandleFunc("/api/clear", s.api("POST", s.hClear))
 	mux.HandleFunc("/api/quit", s.api("POST", s.hQuit))
+	mux.HandleFunc("/api/open", s.api("POST", s.hOpen))
+	mux.HandleFunc("/api/export-art", s.api("POST", s.hExportArt))
 	mux.HandleFunc("/api/ping", s.api("POST", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.lastPing, s.windowOn = time.Now(), true
@@ -304,4 +309,54 @@ func (s *Server) checkLaunchersLocked() {
 		}
 	}
 	s.autoOn, s.autoFrom = "", ""
+}
+
+// hOpen opens an https link in the default browser, so a button can be tested
+// from the preview (Discord hides your own buttons from you).
+func (s *Server) hOpen(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": "Bad request."})
+		return
+	}
+	u, err := url.Parse(strings.TrimSpace(req.URL))
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "Only https links can be opened."})
+		return
+	}
+	if err := openLink(u.String()); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// hExportArt saves the built-in pictures (512 px, the size Discord wants) to an
+// "Art Assets" folder next to the app and opens it, ready to upload.
+func (s *Server) hExportArt(w http.ResponseWriter, r *http.Request) {
+	exe, err := os.Executable()
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	dir := filepath.Join(filepath.Dir(exe), "Art Assets")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	ents, _ := fs.ReadDir(uiFS, "ui/assets")
+	for _, e := range ents {
+		b, err := fs.ReadFile(uiFS, "ui/assets/"+e.Name())
+		if err != nil {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+	}
+	_ = openFolder(dir)
+	writeJSON(w, map[string]any{"ok": true, "dir": dir})
 }

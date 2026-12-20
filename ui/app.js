@@ -87,9 +87,13 @@ function profilePage() {
       h('div', { class: 'row', style: 'margin-top:12px' }, field(p, 'largeImage', 'Or a picture name or link', 'https://…', 256), field(p, 'largeText', 'Hover text', 'Minecraft')),
       h('label', { text: 'Small badge' }), artPicker(p, 'smallImage'),
       h('div', { class: 'row', style: 'margin-top:12px' }, field(p, 'smallImage', 'Or a picture name or link', '', 256), field(p, 'smallText', 'Hover text', ''))),
-    h('div', { class: 'box' }, h('h3', { text: 'Buttons' }), h('p', { class: 'sub', text: 'Up to two. Other people can click them, but Discord hides your own buttons from you.' }),
+    h('div', { class: 'box' }, h('h3', { text: 'Buttons' }), h('p', { class: 'sub', text: 'Up to two. Each one opens its link when someone clicks it.' }),
       h('div', { class: 'row' }, field(p, 'button1', 'Button 1 text', 'Watch my stream', 32), field(p, 'button1Url', 'Button 1 link', 'https://', 512)),
-      h('div', { class: 'row' }, field(p, 'button2', 'Button 2 text', '', 32), field(p, 'button2Url', 'Button 2 link', 'https://', 512))),
+      h('div', { class: 'row' }, field(p, 'button2', 'Button 2 text', '', 32), field(p, 'button2Url', 'Button 2 link', 'https://', 512)),
+      h('p', { class: 'note', text: 'Discord hides your own buttons from you, so they never show on your side. Your friends can see and click them. To test a link, click the button in the preview.' })),
+    h('div', { class: 'box' }, h('h3', { text: 'Clickable text (optional)' }), h('p', { class: 'sub', text: 'Make the description, the second line or the big picture open a link when someone clicks it.' }),
+      h('div', { class: 'row' }, field(p, 'detailsUrl', 'Description link', 'https://', 256), field(p, 'stateUrl', 'Second line link', 'https://', 256)),
+      h('div', { class: 'row one' }, field(p, 'largeUrl', 'Big picture link', 'https://', 256))),
     h('div', { class: 'box' }, h('h3', { text: 'Switch on by itself (optional)' }), h('p', { class: 'sub', text: 'While this program is open, this status shows by itself. When you close it, your old status comes back.' }),
       h('div', { class: 'row one' }, field(p, 'launcher', 'Program name', 'prismlauncher.exe', 64))),
     h('div', { class: 'box' }, h('h3', { text: 'Different Discord app (optional)' }), h('p', { class: 'sub', text: 'Leave empty to use the Application ID from Settings. Use another one if you want this profile to show a different app name.' }),
@@ -103,7 +107,7 @@ function settingsPage() {
   const st = S.store;
   const inp = (key, ph, max) => h('input', { value: st[key] || '', placeholder: ph, maxlength: max, oninput: e => { st[key] = e.target.value.trim(); save(); preview(); } });
   return h('div', { class: 'page' },
-    h('div', { class: 'titlebar' }, h('h2', { style: 'margin:0', text: 'Settings' })),
+    h('div', { class: 'titlebar' }, h('h2', { style: 'font-size:26px', text: 'Settings' })),
     h('div', { class: 'box' }, h('h3', { text: 'Your Discord application' }), h('p', { class: 'sub', text: 'You only set this up once.' }),
       h('div', { class: 'row' }, h('div', {}, h('label', { text: 'Application ID' }), inp('appId', '17 to 20 digits', 20)),
         h('div', {}, h('label', { text: 'Its name (for the preview only)' }), inp('appName', 'My Status', 40)))),
@@ -111,7 +115,7 @@ function settingsPage() {
       h('ol', { class: 'steps' },
         h('li', {}, 'Open ', h('a', { href: 'https://discord.com/developers/applications', target: '_blank' }, 'discord.com/developers/applications'), ' and click your app.'),
         h('li', { text: 'Go to Rich Presence, then Art Assets.' }),
-        h('li', { text: 'Upload every picture from the "Art Assets" folder next to this app. Keep their names (minecraft, poetry, gaming…).' }),
+        h('li', {}, 'Upload the pictures from the Art Assets folder. Keep their names (minecraft, poetry, gaming…).', h('div', { style: 'margin:6px 0 4px' }, h('button', { onclick: exportArt }, 'Save the pictures to a folder'))),
         h('li', { text: 'Save. New pictures can take a few minutes to show up on Discord.' }))),
     h('div', { class: 'box' }, h('h3', { text: 'Start-up' }),
       toggle('Show my last status when this app opens', st.autoApply, v => { st.autoApply = v; save(); })),
@@ -134,7 +138,11 @@ function preview() {
   const big = artSrc(p.largeImage), small = artSrc(p.smallImage);
   const bi = $('#pvBig'); bi.style.visibility = big ? 'visible' : 'hidden'; if (big) bi.src = big;
   const si = $('#pvSmall'); si.style.display = small && big ? '' : 'none'; if (small) si.src = small;
-  $('#pvButtons').replaceChildren(...[[p.button1], [p.button2]].filter(b => b[0]).map(b => h('button', { text: b[0] })));
+  $('#pvDetails').classList.toggle('link', !!(p.details && p.detailsUrl));
+  $('#pvState').classList.toggle('link', !!(p.state && p.stateUrl));
+  const btns = [[p.button1, p.button1Url], [p.button2, p.button2Url]].filter(b => (b[0] || '').trim());
+  $('#pvButtons').replaceChildren(...btns.map(([t, u]) => h('button', { text: t, title: u || 'No link yet', onclick: () => openLink(u) })));
+  $('#pvHint').textContent = btns.length ? 'Click a button here to test its link. On Discord, only other people see your buttons.' : 'Pictures show on Discord once they are in your app\'s Art Assets, or if you use an https link.';
   $('#pvTime').dataset.on = p.timer ? '1' : '';
   tick();
 }
@@ -148,6 +156,16 @@ function tick() {
   t.textContent = (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + f(Math.floor(s / 60) % 60) + ':' + f(s % 60) + ' elapsed';
 }
 
+async function exportArt() {
+  const r = await api('/api/export-art', {});
+  toast(r.ok ? 'Saved. The folder is open.' : (r.message || 'Could not save the pictures'));
+}
+async function openLink(u) {
+  u = (u || '').trim();
+  if (!/^https:\/\//i.test(u)) { toast('Add a link that starts with https:// first'); return; }
+  const r = await api('/api/open', { url: u });
+  toast(r.ok ? 'Opened in your browser' : (r.message || 'Could not open the link'));
+}
 function newId(base) { return (base || 'profile').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6); }
 function addProfile() {
   const p = { id: newId('profile'), name: 'New profile', icon: 'legend', type: 0, show: 2, details: '', state: '', largeImage: 'legend', timer: true };

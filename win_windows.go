@@ -45,7 +45,7 @@ func openAppWindow(url string) (int, string, error) {
 	pf, pf86, la := os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LocalAppData")
 	// 1) Its own window, using the WebView2 that comes with Windows.
 	if la != "" {
-		if done, err := nativeWindow("Discord Status", filepath.Join(la, "DiscordStatusApp", "webview"), url, 1240, 820); err == nil {
+		if done, err := nativeWindow("Legend Presence", filepath.Join(la, "DiscordStatusApp", "webview"), url, 1240, 820); err == nil {
 			windowDone = done
 			return os.Getpid(), "native", nil
 		}
@@ -82,3 +82,11 @@ func openAppWindow(url string) (int, string, error) {
 	}
 	return 0, "", errors.New("no window could be opened")
 }
+
+// openLink opens an https link in the default browser.
+func openLink(u string) error {
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+}
+
+// openFolder shows a folder in File Explorer.
+func openFolder(dir string) error { return exec.Command("explorer", dir).Start() }

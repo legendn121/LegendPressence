@@ -57,7 +57,7 @@ func main() {
 				return
 			}
 		}
-		showMessage("Discord Status", "Discord Status is already open.")
+		showMessage("Legend Presence", "Legend Presence is already open.")
 		return
 	}
 
@@ -66,7 +66,7 @@ func main() {
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		showMessage("Discord Status", "Could not start: "+err.Error())
+		showMessage("Legend Presence", "Could not start: "+err.Error())
 		return
 	}
 	s := &Server{token: token, port: ln.Addr().(*net.TCPAddr).Port, store: loadStore(), quit: make(chan struct{}), keepAlive: dev}
@@ -89,7 +89,7 @@ func main() {
 		fmt.Println(url)
 	} else {
 		if _, _, err := openAppWindow(url); err != nil {
-			showMessage("Discord Status", "Could not open a window ("+err.Error()+").\n\nOpen this address in a browser:\n"+url)
+			showMessage("Legend Presence", "Could not open a window ("+err.Error()+").\n\nOpen this address in a browser:\n"+url)
 		}
 		s.mu.Lock()
 		s.lastPing, s.windowOn = time.Now(), true // give the window time to load
