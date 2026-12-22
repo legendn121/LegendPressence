@@ -271,6 +271,9 @@ func (s *Store) upgradeLogos() bool {
 			if *f == oldYouTube {
 				*f, changed = logoYouTube, true
 			}
+			if n := steamLogo(*f); n != "" {
+				*f, changed = n, true
+			}
 		}
 	}
 	if s.LogosV2 {
@@ -305,4 +308,26 @@ func (s *Store) upgradeLogos() bool {
 		s.Profiles = append(s.Profiles, prismGameProfile())
 	}
 	return true
+}
+
+// Steam pictures used to be the store banner; now they are the game's own logo.
+var steamHeader = regexp.MustCompile(`^https://wsrv\.nl/\?url=cdn\.cloudflare\.steamstatic\.com/steam/apps/(\d+)/header\.jpg&w=512&h=512&fit=contain&output=png$`)
+
+func steamLogo(u string) string {
+	m := steamHeader.FindStringSubmatch(u)
+	if m == nil {
+		return ""
+	}
+	switch m[1] {
+	case "2357570":
+		return "https://upload.wikimedia.org/wikipedia/commons/f/f6/Overwatch_Light_player_icon.webp"
+	case "391540":
+		return "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Undertale_red_soul.svg/960px-Undertale_red_soul.svg.png"
+	}
+	extra := map[string]string{
+		"730": "&cx=448&cy=0&cw=191&ch=132&precrop", "570": "&cx=0&cy=0&cw=123&ch=123&precrop",
+		"1085660": "&cx=505&cy=0&cw=135&ch=66&precrop", "1966720": "&filt=negate",
+		"534380": "&filt=negate", "292030": "&filt=negate",
+	}[m[1]]
+	return "https://wsrv.nl/?url=cdn.cloudflare.steamstatic.com/steam/apps/" + m[1] + "/logo.png&trim=10" + extra + "&w=512&h=512&fit=contain&output=png"
 }

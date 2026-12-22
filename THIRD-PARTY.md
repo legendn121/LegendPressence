@@ -15,8 +15,8 @@ Legend Presence is written in Go and uses only Go's standard library. There are 
 
 The app does not include any logo files. Its library is a list of links to pictures that are already public:
 
-- **Wikimedia Commons** (upload.wikimedia.org) for app, brand and some game logos. Almost all are marked public domain there because they are simple logos. Two need credit: the Snapchat logo (from SVG Repo, CC BY 4.0) and the Battle.net logo (CC BY-SA 4.0), both from Wikimedia Commons.
-- **Steam** store pictures for games sold on Steam, made square by **wsrv.nl**, a free, open source image service.
+- **Wikimedia Commons** (upload.wikimedia.org) for app, brand and some game logos. Almost all are marked public domain there because they are simple logos. These need credit: the Snapchat logo (from SVG Repo, CC BY 4.0), the Kick logo (CC BY-SA 4.0), the Crunchyroll icon (CC BY-SA 4.0) and the Google Docs icon from the Antu icon set (CC BY-SA 3.0), all from Wikimedia Commons.
+- **Steam** game logos (the logo without its background) for games sold on Steam, fitted into a square by **wsrv.nl**, a free, open source image service.
 - **GitHub** profile pictures of Prism Launcher, Modrinth, Godot, Obsidian and GitHub itself.
 - **Prism Launcher's** own instance icons, from its public GitHub repository, also made square by wsrv.nl.
 - **Modrinth** modpack icons, found through Modrinth's public API while a Modrinth-made instance runs.

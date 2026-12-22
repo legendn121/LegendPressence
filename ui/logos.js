@@ -12,29 +12,28 @@ const Logos = (() => {
   const pad = u => `https://wsrv.nl/?url=${u}&w=512&h=512&fit=contain&output=png`;
   const url = ([, , k, a, p]) => {
     let u;
-    if (k === 's') u = `cdn.cloudflare.steamstatic.com/steam/apps/${a}/header.jpg`;
-    else if (k === 'p') u = PRISM + a + '.svg';
+    if (k === 's') { // the game's own logo with no background, fitted into a square
+      const [id, x] = a.split('|');
+      return `https://wsrv.nl/?url=cdn.cloudflare.steamstatic.com/steam/apps/${id}/logo.png&trim=10${x ? '&' + x : ''}&w=512&h=512&fit=contain&output=png`;
+    } else if (k === 'p') u = PRISM + a + '.svg';
     else if (k === 'g') return `https://avatars.githubusercontent.com/${a}?s=512`;
     else if (k === 't') return `https://${WM}thumb/${a}/960px-${a.split('/').pop()}.png`;
     else return `https://${WM}${a}`;
     return p ? pad(u) : 'https://' + u;
   };
   const LIST = [["Rocket League","Ga","s","252950",1],
-    ["Counter-Strike 2","Ga","s","730",1],
+    ["Counter-Strike 2","Ga","s","730|cx=448&cy=0&cw=191&ch=132&precrop",1],
     ["Call of Duty","Ga","s","1938090",1],
     ["Call of Duty: Warzone","Ga","s","1962663",1],
     ["Apex Legends","Ga","s","1172470",1],
-    ["Overwatch 2","Ga","s","2357570",1],
+    ["Overwatch 2","Ga","o","f/f6/Overwatch_Light_player_icon.webp",0],
     ["Marvel Rivals","Ga","s","2767030",1],
     ["PUBG: Battlegrounds","Ga","s","578080",1],
-    ["Rainbow Six Siege","Ga","s","359550",1],
     ["Grand Theft Auto V","Ga","s","271590",1],
-    ["Dota 2","Ga","s","570",1],
-    ["Destiny 2","Ga","s","1085660",1],
+    ["Dota 2","Ga","s","570|cx=0&cy=0&cw=123&ch=123&precrop",1],
+    ["Destiny 2","Ga","s","1085660|cx=505&cy=0&cw=135&ch=66&precrop",1],
     ["The Finals","Ga","s","2073850",1],
     ["Dead by Daylight","Ga","s","381210",1],
-    ["Elden Ring","Ga","s","1245620",1],
-    ["Elden Ring Nightreign","Ga","s","2622380",1],
     ["Terraria","Ga","s","105600",1],
     ["Stardew Valley","Ga","s","413150",1],
     ["Among Us","Ga","s","945360",1],
@@ -43,7 +42,7 @@ const Logos = (() => {
     ["Rust","Ga","s","252490",1],
     ["Palworld","Ga","s","1623730",1],
     ["Sea of Thieves","Ga","s","1172620",1],
-    ["Lethal Company","Ga","s","1966720",1],
+    ["Lethal Company","Ga","s","1966720|filt=negate",1],
     ["R.E.P.O.","Ga","s","3241660",1],
     ["Content Warning","Ga","s","2881650",1],
     ["Helldivers 2","Ga","s","553850",1],
@@ -67,20 +66,16 @@ const Logos = (() => {
     ["Monster Hunter Wilds","Ga","s","2246340",1],
     ["Euro Truck Simulator 2","Ga","s","227300",1],
     ["Satisfactory","Ga","s","526870",1],
-    ["Factorio","Ga","s","427520",1],
-    ["RimWorld","Ga","s","294100",1],
-    ["Subnautica","Ga","s","264710",1],
     ["Raft","Ga","s","648800",1],
     ["Deep Rock Galactic","Ga","s","548430",1],
     ["Skyrim Special Edition","Ga","s","489830",1],
     ["Fallout 4","Ga","s","377160",1],
-    ["The Witcher 3","Ga","s","292030",1],
-    ["Dark Souls III","Ga","s","374320",1],
+    ["The Witcher 3","Ga","s","292030|filt=negate",1],
     ["Sekiro","Ga","s","814380",1],
     ["Hades II","Ga","s","1145350",1],
     ["Celeste","Ga","s","504230",1],
     ["Cuphead","Ga","s","268910",1],
-    ["Undertale","Ga","s","391540",1],
+    ["Undertale","Ga","t","8/8e/Undertale_red_soul.svg",0],
     ["DOOM Eternal","Ga","s","782330",1],
     ["Minecraft Dungeons","Ga","s","1672970",1],
     ["War Thunder","Ga","s","236390",1],
@@ -89,7 +84,7 @@ const Logos = (() => {
     ["Lies of P","Ga","s","1627720",1],
     ["It Takes Two","Ga","s","1426210",1],
     ["Split Fiction","Ga","s","2001120",1],
-    ["Dying Light 2","Ga","s","534380",1],
+    ["Dying Light 2","Ga","s","534380|filt=negate",1],
     ["Schedule I","Ga","s","3164500",1],
     ["Fortnite","Ga","o","7/7c/Fortnite_F_lettermark_logo.png",0],
     ["Valorant","Ga","o","f/fc/Valorant_logo_-_pink_color_version_%28cropped%29.png",0],
