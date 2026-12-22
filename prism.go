@@ -21,7 +21,8 @@ const (
 	logoMinecraft = wm + "d/d8/Minecraft_cube.svg/960px-Minecraft_cube.svg.png"
 	logoSteam     = wm + "8/83/Steam_icon_logo.svg/960px-Steam_icon_logo.svg.png"
 	logoSpotify   = wm + "8/84/Spotify_icon.svg/960px-Spotify_icon.svg.png"
-	logoYouTube   = wm + "0/09/YouTube_full-color_icon_%282017%29.svg/960px-YouTube_full-color_icon_%282017%29.svg.png"
+	logoYouTube   = wm + "6/62/YouTube_social_white_square_%282024%29.svg/960px-YouTube_social_white_square_%282024%29.svg.png"
+	oldYouTube    = wm + "0/09/YouTube_full-color_icon_%282017%29.svg/960px-YouTube_full-color_icon_%282017%29.svg.png"
 	logoTikTok    = wm + "7/7f/TikTok_Logo.svg/960px-TikTok_Logo.svg.png"
 	logoVSCode    = wm + "9/9a/Visual_Studio_Code_1.35_icon.svg/960px-Visual_Studio_Code_1.35_icon.svg.png"
 	logoPrism     = "https://avatars.githubusercontent.com/PrismLauncher?s=512"
@@ -262,8 +263,18 @@ func prismGameProfile() Profile {
 // upgradeLogos swaps the old built-in pictures for the logo library, once.
 // Only profiles that still use the old default picture are changed.
 func (s *Store) upgradeLogos() bool {
+	changed := false
+	// Discord crops pictures to a square, so the wide YouTube logo became the square one.
+	for i := range s.Profiles {
+		p := &s.Profiles[i]
+		for _, f := range []*string{&p.LargeImage, &p.SmallImage, &p.Icon} {
+			if *f == oldYouTube {
+				*f, changed = logoYouTube, true
+			}
+		}
+	}
 	if s.LogosV2 {
-		return false
+		return changed
 	}
 	s.LogosV2 = true
 	swap := map[string][2]string{ // id: old picture, new picture
