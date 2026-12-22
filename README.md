@@ -2,7 +2,7 @@
 
 Set your own Discord status ("Rich Presence") in a few clicks. Pick a profile like Minecraft, Poetry, Studying or Live on TikTok, and it shows on your Discord profile.
 
-Made by Legend (LegendN121121@gmail.com).
+Made by Legend. Questions or bugs: LegendN121121@gmail.com, or open an issue here.
 
 ## Download
 
@@ -15,6 +15,10 @@ If you'd rather not install anything, download **Legend Presence.exe** from the 
 - **Profiles**: make as many statuses as you want. Pick Playing, Listening to, Watching or Competing in, write two lines, add pictures, buttons and a timer.
 - **Buttons and clickable text**: add up to two buttons, and give your description, second line or big picture its own link.
 - **Launcher detection**: when Prism Launcher, the Modrinth App or CurseForge is open, your status switches to it by itself and goes back to your old status when you close it.
+- **Timers**: show time since you started, today's time, or a countdown to a time you pick.
+- **Party size**: show something like "(2 of 4)" after the second line.
+- **Take turns**: switch between a few profiles on a timer, from every 20 seconds to every 30 minutes.
+- **Share codes**: copy a profile as a short code and send it to a friend. Codes never include your Application ID.
 - **Live preview**: see roughly how your status looks to other people before you turn it on. Click a button in the preview to test its link.
 - Closing the window keeps your status on. Use "Stop and close the app" in Settings to turn it off.
 
@@ -29,6 +33,16 @@ The app only talks to the Discord app running on your PC. It never asks for your
 ## Good to know
 
 Discord hides your own buttons from you, so you will never see them on your own profile. Other people can see and click them.
+
+## Privacy and terms
+
+Your profiles stay on your PC, and the app sends nothing to me. See [PRIVACY.md](PRIVACY.md), [TERMS.md](TERMS.md) and [THIRD-PARTY.md](THIRD-PARTY.md). The same summary is in the app under Settings, About and privacy.
+
+Legend Presence is not made by or affiliated with Discord. Using it means following [Discord's Terms of Service](https://discord.com/terms), which require you to be at least 13 (or older where your country says so).
+
+## Get told about updates
+
+On this page, click **Watch**, then **Custom**, tick **Releases** and press **Apply**. GitHub emails you when a new version comes out. To stop, do the same and pick **Participating and @mentions**.
 
 ## If Windows blocks it
 
@@ -50,4 +64,4 @@ The installer lives in `setup/`. It embeds the built app, so build the app first
 
 ## License
 
-MIT. Launcher logos belong to their projects and are loaded from their official pages.
+MIT. Free, with no ads and nothing to pay. The built-in pictures were made for this app. Launcher logos belong to their projects and are loaded from their official pages; they are only shown to point at those apps.

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Profile is one saved status, like "Minecraft" or "Writing poetry".
@@ -33,6 +34,17 @@ type Profile struct {
 	DetailsURL string `json:"detailsUrl,omitempty"` // clicking the description opens this
 	StateURL   string `json:"stateUrl,omitempty"`   // clicking the second line opens this
 	LargeURL   string `json:"largeUrl,omitempty"`   // clicking the big picture opens this
+	TimerMode  string `json:"timerMode,omitempty"`  // "" since it started, "clock" today's time, "end" counts down to TimerEnd
+	TimerEnd   string `json:"timerEnd,omitempty"`   // HH:MM for the countdown
+	PartySize  int    `json:"partySize,omitempty"`  // shows "(2 of 4)" after the second line
+	PartyMax   int    `json:"partyMax,omitempty"`
+}
+
+// Rotate cycles through some profiles on a timer.
+type Rotate struct {
+	On    bool     `json:"on"`
+	Every int      `json:"every"` // seconds, at least 20 (Discord's update limit)
+	IDs   []string `json:"ids"`
 }
 
 type Store struct {
@@ -44,6 +56,7 @@ type Store struct {
 	StatusFixOK *bool     `json:"statusFixOk,omitempty"` // false if this Discord version rejected status_display_type
 	Launchers   bool      `json:"launchersAdded"`        // launcher profiles were added once
 	Theme       *Theme    `json:"theme,omitempty"`       // the look picked in Settings
+	Rotate      Rotate    `json:"rotate"`                // take turns showing profiles
 }
 
 // Theme is a mode (the greys) plus an accent colour, both picked in Settings.
@@ -202,7 +215,30 @@ func (p *Profile) Build(s *Store, start int64, withShow bool) (map[string]any, [
 		a["status_display_type"] = p.Show
 	}
 	if p.Timer && start > 0 {
-		a["timestamps"] = map[string]any{"start": start}
+		switch p.TimerMode {
+		case "clock":
+			now := time.Now()
+			mid := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+			a["timestamps"] = map[string]any{"start": mid.Unix()}
+		case "end":
+			if end, ok := endTime(p.TimerEnd, time.Now()); ok {
+				a["timestamps"] = map[string]any{"end": end.Unix()}
+			} else {
+				probs = append(probs, "Type the countdown time as hours and minutes, like 21:30.")
+			}
+		default:
+			a["timestamps"] = map[string]any{"start": start}
+		}
+	}
+	if p.PartySize > 0 || p.PartyMax > 0 {
+		switch {
+		case p.PartySize < 1 || p.PartyMax < p.PartySize || p.PartyMax > 999:
+			probs = append(probs, "Party size needs two numbers, like 2 of 4, with the first one no bigger than the second.")
+		case p.State == "":
+			probs = append(probs, "Discord shows the party size after the second line, so type a second line too.")
+		default:
+			a["party"] = map[string]any{"id": "legend-" + p.ID, "size": []int{p.PartySize, p.PartyMax}}
+		}
 	}
 	as := map[string]any{}
 	image(as, "large_image", p.LargeImage, "Big picture", &probs)
@@ -305,4 +341,17 @@ func button(list *[]any, label, url, name string, probs *[]string) {
 		return
 	}
 	*list = append(*list, map[string]any{"label": label, "url": url})
+}
+
+// endTime reads "HH:MM" as the next time that clock time comes round.
+func endTime(v string, now time.Time) (time.Time, bool) {
+	var hh, mm int
+	if n, _ := fmt.Sscanf(strings.TrimSpace(v), "%d:%d", &hh, &mm); n != 2 || hh < 0 || hh > 23 || mm < 0 || mm > 59 {
+		return time.Time{}, false
+	}
+	t := time.Date(now.Year(), now.Month(), now.Day(), hh, mm, 0, 0, now.Location())
+	if !t.After(now) {
+		t = t.Add(24 * time.Hour)
+	}
+	return t, true
 }

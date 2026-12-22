@@ -55,12 +55,25 @@ function render() {
 }
 
 function field(p, key, label, ph, max) {
-  const inp = h('input', { value: p[key] || '', placeholder: ph || '', maxlength: max || 128, oninput: e => { p[key] = e.target.value; cnt.textContent = e.target.value.length + '/' + (max || 128); save(); preview(); } });
+  const inp = h('input', { id: 'f-' + key, value: p[key] || '', placeholder: ph || '', maxlength: max || 128, oninput: e => { p[key] = e.target.value; cnt.textContent = e.target.value.length + '/' + (max || 128); save(); preview(); } });
   const cnt = h('span', { class: 'count', text: (p[key] || '').length + '/' + (max || 128) });
-  return h('div', {}, h('label', {}, label, cnt), inp);
+  return h('div', {}, h('label', { for: 'f-' + key }, label, cnt), inp);
 }
-function seg(opts, val, onpick) {
-  return h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { class: v === val ? 'on' : null, onclick: () => onpick(v) }, t)));
+function seg(opts, val, onpick, label) {
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label || null }, opts.map(([v, t]) => h('button', { class: v === val ? 'on' : null, 'aria-pressed': v === val ? 'true' : 'false', onclick: () => onpick(v) }, t)));
+}
+function num(p, key, label, max) {
+  return h('div', {}, h('label', { for: 'f-' + key, text: label }),
+    h('input', { id: 'f-' + key, type: 'number', min: 0, max, value: p[key] || '', inputmode: 'numeric', oninput: e => { const n = parseInt(e.target.value, 10); p[key] = n > 0 ? Math.min(n, max) : 0; save(); preview(); } }));
+}
+function timerBox(p) {
+  if (!p.timer) return null;
+  const mode = p.timerMode || '';
+  return h('div', { class: 'timer-opts' },
+    h('div', { class: 'row one' }, seg([['', 'Time since I started'], ['clock', "Today's time"], ['end', 'Count down to']], mode, v => { p.timerMode = v; save(); render(); }, 'Timer')),
+    mode === 'end' ? h('div', { class: 'row one' }, h('div', {}, h('label', { for: 'f-end', text: 'Count down to (your time)' }),
+      h('input', { id: 'f-end', type: 'time', value: p.timerEnd || '', oninput: e => { p.timerEnd = e.target.value; save(); preview(); } }))) : null,
+    mode === 'clock' ? h('p', { class: 'note', text: "Shows how far into the day it is where you are, like a clock that started at midnight." }) : null);
 }
 function toggle(text, checked, onchange) {
   return h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked, onchange: e => onchange(e.target.checked) }), h('span', { class: 'sw' }), text);
@@ -76,7 +89,7 @@ function profilePage() {
   const p = prof();
   if (!p) return h('div', { class: 'page' }, h('p', { text: 'Make a profile to get started.' }));
   const iconBtn = h('button', { class: 'pick', title: 'Change icon', onclick: () => { const i = (ART.indexOf(p.icon) + 1) % ART.length; p.icon = ART[i]; save(); render(); } }, h('img', { src: `art/${ART.includes(p.icon) ? p.icon : 'legend'}.png`, alt: '' }));
-  const name = h('input', { value: p.name, maxlength: 40, oninput: e => { p.name = e.target.value; save(); $('#profiles .sel span').textContent = p.name; } });
+  const name = h('input', { value: p.name, maxlength: 40, 'aria-label': 'Profile name', oninput: e => { p.name = e.target.value; save(); $('#profiles .sel span').textContent = p.name; } });
   return h('div', { class: 'page' },
     h('div', { class: 'titlebar' }, iconBtn, name),
     h('div', { class: 'box' }, h('h3', { text: 'What people see' }), h('p', { class: 'sub', text: 'The word in front comes from Discord, which only allows these four.' }),
@@ -84,7 +97,9 @@ function profilePage() {
       h('div', { class: 'row' }, field(p, 'details', 'Description', 'Writing poetry'), field(p, 'state', 'Second line', 'Symphonic Poems')),
       h('label', { text: 'Name in the member list' }),
       h('div', { class: 'row one' }, seg([[2, 'Description'], [1, 'Second line'], [0, 'App name']], p.show, v => { p.show = v; save(); render(); })),
-      toggle('Show how long I\'ve been at it', p.timer, v => { p.timer = v; save(); preview(); })),
+      toggle('Show a timer', p.timer, v => { p.timer = v; save(); render(); }), timerBox(p)),
+    h('div', { class: 'box' }, h('h3', { text: 'Party size (optional)' }), h('p', { class: 'sub', text: 'Shows something like "(2 of 4)" after the second line. Leave both empty to hide it.' }),
+      h('div', { class: 'row' }, num(p, 'partySize', 'People in the party', 999), num(p, 'partyMax', 'Out of', 999))),
     h('div', { class: 'box' }, h('h3', { text: 'Pictures' }), h('p', { class: 'sub', text: 'Pick one of the built-in pictures, or paste a picture name from your Art Assets or an https link.' }),
       h('label', { text: 'Big picture' }), artPicker(p, 'largeImage'),
       h('div', { class: 'row', style: 'margin-top:12px' }, field(p, 'largeImage', 'Or a picture name or link', 'https://…', 256), field(p, 'largeText', 'Hover text', 'Minecraft')),
@@ -102,6 +117,7 @@ function profilePage() {
     h('div', { class: 'box' }, h('h3', { text: 'Different Discord app (optional)' }), h('p', { class: 'sub', text: 'Leave empty to use the Application ID from Settings. Use another one if you want this profile to show a different app name.' }),
       h('div', { class: 'row one' }, field(p, 'appId', 'Application ID for this profile', 'Uses the one in Settings', 20))),
     h('div', { class: 'foot' },
+      h('button', { class: 'ghost', onclick: shareProfile }, 'Copy share code'),
       h('button', { class: 'ghost', onclick: duplicate }, 'Duplicate'),
       h('button', { class: 'ghost danger', onclick: remove }, 'Delete profile')));
 }
@@ -116,15 +132,78 @@ function settingsPage() {
         h('div', {}, h('label', { text: 'Its name (for the preview only)' }), inp('appName', 'My Status', 40)))),
     h('div', { class: 'box' }, h('h3', { text: 'Upload the pictures (one time)' }),
       h('ol', { class: 'steps' },
-        h('li', {}, 'Open ', h('a', { href: 'https://discord.com/developers/applications', target: '_blank' }, 'discord.com/developers/applications'), ' and click your app.'),
+        h('li', {}, 'Open ', h('a', { href: '#', onclick: e => { e.preventDefault(); openLink('https://discord.com/developers/applications'); } }, 'discord.com/developers/applications'), ' and click your app.'),
         h('li', { text: 'Go to Rich Presence, then Art Assets.' }),
         h('li', {}, 'Upload the pictures from the Art Assets folder. Keep their names (minecraft, poetry, gaming…).', h('div', { style: 'margin:6px 0 4px' }, h('button', { onclick: exportArt }, 'Save the pictures to a folder'))),
         h('li', { text: 'Save. New pictures can take a few minutes to show up on Discord.' }))),
     h('div', { class: 'box' }, h('h3', { text: 'Theme' }), h('p', { class: 'sub', text: 'Pick the look you like. It is saved for next time.' }), Themes.picker()),
+    rotateBox(st),
+    shareBox(),
     h('div', { class: 'box' }, h('h3', { text: 'Start-up' }),
       toggle('Show my last status when this app opens', st.autoApply, v => { st.autoApply = v; save(); })),
     h('div', { class: 'box' }, h('h3', { text: 'Close' }), h('p', { class: 'sub', text: 'Closing the window keeps your status on Discord. This stops it and closes the app.' }),
-      h('button', { onclick: async () => { await api('/api/quit', {}); document.body.innerHTML = '<p style="padding:40px">Closed. Your status is off.</p>'; } }, 'Stop and close the app')));
+      h('button', { onclick: async () => { await api('/api/quit', {}); document.body.innerHTML = '<p style="padding:40px">Closed. Your status is off.</p>'; } }, 'Stop and close the app')),
+    aboutBox());
+}
+
+const EVERY = [[20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes'], [1800, '30 minutes']];
+function rotateBox(st) {
+  const r = st.rotate || (st.rotate = { on: false, every: 60, ids: [] });
+  r.ids = r.ids || [];
+  const sel = h('select', { id: 'f-every', onchange: e => { r.every = +e.target.value; save(); } },
+    EVERY.map(([v, t]) => h('option', { value: v, selected: (r.every || 60) === v }, t)));
+  return h('div', { class: 'box' }, h('h3', { text: 'Take turns (optional)' }),
+    h('p', { class: 'sub', text: 'Switch between some of your profiles on a timer while a status is showing. A launcher profile still takes over while its program is open.' }),
+    toggle('Take turns showing these profiles', r.on, v => { r.on = v; save(); render(); }),
+    h('div', { class: 'row one', style: 'margin-top:10px' }, h('div', {}, h('label', { for: 'f-every', text: 'Switch every' }), sel)),
+    h('div', { class: 'picks' }, st.profiles.map(p => h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: r.ids.includes(p.id), onchange: e => { r.ids = e.target.checked ? [...r.ids, p.id] : r.ids.filter(x => x !== p.id); save(); } }), p.name || 'Untitled'))),
+    r.on && r.ids.length < 2 ? h('p', { class: 'note', text: 'Tick at least two profiles.' }) : null);
+}
+
+// Share codes: a profile as text you can send to a friend. The Application ID is left out.
+function encodeCode(p) {
+  const { id, appId, ...rest } = p;
+  return 'LP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(rest))));
+}
+function decodeCode(code) {
+  const m = /LP1:([A-Za-z0-9+/=]+)/.exec(code || '');
+  if (!m) return null;
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    if (!o || typeof o !== 'object') return null;
+    const keep = ['name', 'icon', 'type', 'show', 'details', 'state', 'largeImage', 'largeText', 'smallImage', 'smallText', 'timer', 'timerMode', 'timerEnd', 'partySize', 'partyMax', 'button1', 'button1Url', 'button2', 'button2Url', 'detailsUrl', 'stateUrl', 'largeUrl', 'launcher'];
+    const p = {};
+    for (const k of keep) if (k in o) p[k] = typeof o[k] === 'string' ? o[k].slice(0, 512) : o[k];
+    return p;
+  } catch { return null; }
+}
+async function shareProfile() {
+  const code = encodeCode(prof());
+  try { await navigator.clipboard.writeText(code); toast('Share code copied'); }
+  catch { window.prompt('Copy this share code:', code); }
+}
+function shareBox() {
+  const ta = h('textarea', { id: 'f-code', rows: 3, placeholder: 'LP1:…', 'aria-label': 'Share code' });
+  return h('div', { class: 'box' }, h('h3', { text: 'Add a profile from a share code' }),
+    h('p', { class: 'sub', text: 'A friend can send you a profile with "Copy share code". Paste it here. Codes never include an Application ID.' }),
+    ta, h('div', { style: 'margin-top:8px' }, h('button', { onclick: () => {
+      const p = decodeCode(ta.value);
+      if (!p) { toast('That share code does not work'); return; }
+      p.id = newId(p.name); p.name = (p.name || 'Shared profile').slice(0, 40);
+      S.store.profiles.push(p); sel = p.id; page = 'profile'; save(); render(); toast('Profile added');
+    } }, 'Add profile')));
+}
+
+const REPO = 'https://github.com/legendn121/LegendPressence';
+function aboutBox() {
+  const link = (u, t) => h('a', { href: '#', onclick: e => { e.preventDefault(); openLink(u); } }, t);
+  return h('div', { class: 'box about' }, h('h3', { text: 'About and privacy' }),
+    h('p', {}, 'Legend Presence ' + S.version + '. Made by Legend. Questions or bugs: ', h('span', { class: 'mail', text: 'LegendN121121@gmail.com' })),
+    h('p', { class: 'sub', text: 'Free and open source under the MIT License. No ads, no accounts, no payments.' }),
+    h('p', { class: 'sub', text: 'Your profiles stay on this PC. The app only talks to the Discord app on this PC. It never asks for your Discord password or token, and it sends nothing to me.' }),
+    h('p', { class: 'sub', text: 'Not made by or affiliated with Discord. Game and app names and logos belong to their owners.' }),
+    h('p', { class: 'links' }, link(REPO + '/blob/main/PRIVACY.md', 'Privacy policy'), link(REPO + '/blob/main/TERMS.md', 'Terms of use'), link(REPO, 'Source code'), link(REPO + '/releases', 'Updates')));
 }
 
 function preview() {
@@ -138,9 +217,11 @@ function preview() {
   $('#pvHead').textContent = type;
   $('#pvName').textContent = appName;
   $('#pvDetails').textContent = p.details || '';
-  $('#pvState').textContent = p.state || '';
+  $('#pvState').textContent = (p.state || '') + (p.state && p.partySize > 0 && p.partyMax >= p.partySize ? ` (${p.partySize} of ${p.partyMax})` : '');
   const big = artSrc(p.largeImage), small = artSrc(p.smallImage);
   const bi = $('#pvBig'); bi.style.visibility = big ? 'visible' : 'hidden'; if (big) bi.src = big;
+  bi.alt = big ? (p.largeText || 'Big picture') : '';
+  $('#pvSmall').alt = small ? (p.smallText || 'Small picture') : '';
   const si = $('#pvSmall'); si.style.display = small && big ? '' : 'none'; if (small) si.src = small;
   $('#pvDetails').classList.toggle('link', !!(p.details && p.detailsUrl));
   $('#pvState').classList.toggle('link', !!(p.state && p.stateUrl));
@@ -154,10 +235,19 @@ function tick() {
   const t = $('#pvTime');
   if (!t.dataset.on) { t.textContent = ''; return; }
   const p = prof();
-  const start = S.active && p && S.active === p.id && S.start ? S.start : Math.floor(Date.now() / 1000);
-  const s = Math.max(0, Math.floor(Date.now() / 1000) - start);
+  const now = Math.floor(Date.now() / 1000);
   const f = n => String(n).padStart(2, '0');
-  t.textContent = (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + f(Math.floor(s / 60) % 60) + ':' + f(s % 60) + ' elapsed';
+  const fmt = s => (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + f(Math.floor(s / 60) % 60) + ':' + f(s % 60);
+  const mode = p ? p.timerMode || '' : '';
+  if (mode === 'end') {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(p.timerEnd || '');
+    if (!m) { t.textContent = 'Pick a time to count down to'; return; }
+    const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1);
+    t.textContent = fmt(Math.max(0, Math.floor(d / 1000) - now)) + ' left'; return;
+  }
+  let start = S.active && p && S.active === p.id && S.start ? S.start : now;
+  if (mode === 'clock') { const d = new Date(); d.setHours(0, 0, 0, 0); start = Math.floor(d / 1000); }
+  t.textContent = fmt(Math.max(0, now - start)) + ' elapsed';
 }
 
 async function exportArt() {

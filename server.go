@@ -18,7 +18,7 @@ import (
 //go:embed ui
 var uiFS embed.FS
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 
 type Server struct {
 	token string
@@ -36,6 +36,8 @@ type Server struct {
 	keepAlive bool // dev mode: never exit on its own
 	autoOn    string // launcher profile switched on by itself
 	autoFrom  string // what was showing before that
+	rotNext   time.Time // when the next profile in the rotation goes up
+	rotIdx    int
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -155,6 +157,24 @@ func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
 	if in.Theme != nil && len(in.Theme.Mode) <= 20 && len(in.Theme.Accent) <= 20 {
 		s.store.Theme = in.Theme
 	}
+	rot := in.Rotate
+	if rot.Every < 20 {
+		rot.Every = 20
+	}
+	if rot.Every > 86400 {
+		rot.Every = 86400
+	}
+	var ids []string
+	for _, id := range rot.IDs {
+		if s.store.find(id) != nil && len(ids) < 60 {
+			ids = append(ids, id)
+		}
+	}
+	rot.IDs = ids
+	if !rot.On {
+		s.rotNext = time.Time{}
+	}
+	s.store.Rotate = rot
 	err := s.store.save()
 	v := s.view()
 	writeJSON(w, map[string]any{"ok": err == nil, "state": v})
@@ -264,6 +284,7 @@ func (s *Server) watch() {
 			}
 		}
 		s.checkLaunchersLocked()
+		s.rotateLocked()
 		window := s.windowOn && time.Since(s.lastPing) < 20*time.Second
 		showing := s.active != ""
 		s.mu.Unlock()
@@ -272,6 +293,35 @@ func (s *Server) watch() {
 			continue
 		}
 		if idle++; idle >= 3 {
+			return
+		}
+	}
+}
+
+// rotateLocked takes turns showing the profiles picked for rotation. It waits
+// while a launcher profile is up, and only runs while a status is showing.
+func (s *Server) rotateLocked() {
+	r := s.store.Rotate
+	if !r.On || len(r.IDs) < 2 || s.active == "" || s.autoOn != "" {
+		return
+	}
+	now := time.Now()
+	if s.rotNext.IsZero() {
+		s.rotNext = now.Add(time.Duration(r.Every) * time.Second)
+		return
+	}
+	if now.Before(s.rotNext) {
+		return
+	}
+	s.rotNext = now.Add(time.Duration(r.Every) * time.Second)
+	for i, id := range r.IDs {
+		if id == s.active {
+			s.rotIdx = i
+		}
+	}
+	for tries := 0; tries < len(r.IDs); tries++ {
+		s.rotIdx = (s.rotIdx + 1) % len(r.IDs)
+		if err := s.applyLocked(r.IDs[s.rotIdx], false); err == nil {
 			return
 		}
 	}
