@@ -18,7 +18,19 @@ function h(tag, attrs, ...kids) {
 const api = (p, b) => fetch(p, b === undefined ? {} : { method: 'POST', headers: { 'X-DStatus': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
 const prof = () => S.store.profiles.find(p => p.id === sel);
-const artSrc = v => { v = (v || '').trim(); if (!v) return ''; if (/^https:\/\//i.test(v)) return v; return ART.includes(v.toLowerCase()) ? `art/${v.toLowerCase()}.png` : ''; };
+const SAMPLE = { instance: 'My instance', version: '1.21.11', loader: 'Fabric', pack: '' };
+const gameNow = () => S.game || SAMPLE;
+const prismIconSrc = () => (S.game && S.game.icon) || Logos.prismIcon('grass');
+const artSrc = v => {
+  v = (v || '').trim(); if (!v) return '';
+  if (/^https:\/\//i.test(v)) return v;
+  if (v.toLowerCase() === 'prism:icon') return prismIconSrc();
+  return ART.includes(v.toLowerCase()) ? `art/${v.toLowerCase()}.png` : '';
+};
+const iconSrc = p => artSrc(p.icon) || artSrc(p.largeImage) || 'art/legend.png';
+// {instance}, {version}, {loader} and {pack} are filled in while a Prism instance runs.
+const fillText = t => !t || t.indexOf('{') < 0 ? t || '' : t.replace(/\{(instance|version|loader|pack)\}/g, (_, k) => gameNow()[k] || '').replace(/\s+/g, ' ').trim();
+const picName = v => { v = (v || '').trim(); if (!v) return 'No picture'; if (v.toLowerCase() === 'prism:icon') return 'Instance icon from Prism'; const l = Logos.byUrl(v); if (l) return l.name; if (ART.includes(v.toLowerCase())) return 'Built-in: ' + v.toLowerCase(); return /^https:/i.test(v) ? 'Your link' : 'Art Assets: ' + v; };
 
 function save() {
   clearTimeout(saveT);
@@ -35,10 +47,13 @@ function setState(st) {
 
 function render() {
   $('#ver').textContent = 'Version ' + S.version;
-  // sidebar
-  $('#profiles').replaceChildren(...S.store.profiles.map(p => h('button', {
-    class: 'prof' + (p.id === sel && page === 'profile' ? ' sel' : ''), onclick: () => { sel = p.id; page = 'profile'; render(); }
-  }, h('img', { src: `art/${ART.includes(p.icon) ? p.icon : 'legend'}.png`, alt: '' }), h('span', { text: p.name || 'Untitled' }), p.id === S.active ? h('span', { class: 'live', title: 'On Discord now' }) : null)));
+  // profile dock
+  $('#profiles').replaceChildren(...S.store.profiles.map((p, i) => h('button', {
+    class: 'tile' + (p.id === sel && page === 'profile' ? ' sel' : ''), role: 'listitem', title: p.name || 'Untitled', style: '--i:' + i,
+    'aria-current': p.id === sel && page === 'profile' ? 'true' : null, 'data-id': p.id,
+    onclick: e => { const t = e.currentTarget; sel = p.id; page = 'profile'; render(); popTile(p.id); }
+  }, h('span', { class: 'ic' }, h('img', { src: iconSrc(p), alt: '', loading: 'lazy' }), p.id === S.active ? h('span', { class: 'live', title: 'On Discord now' }) : null),
+    h('span', { class: 'nm', text: p.name || 'Untitled' }))));
   $('#settingsBtn').classList.toggle('sel', page === 'settings');
   // top
   const pill = $('#pill'), on = !!S.active;
@@ -78,18 +93,24 @@ function timerBox(p) {
 function toggle(text, checked, onchange) {
   return h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked, onchange: e => onchange(e.target.checked) }), h('span', { class: 'sw' }), text);
 }
-function artPicker(p, key) {
-  const cur = (p[key] || '').toLowerCase();
-  return h('div', { class: 'art' },
-    h('button', { class: 'none' + (!cur ? ' on' : ''), title: 'No picture', onclick: () => { p[key] = ''; save(); render(); } }, 'None'),
-    ART.map(a => h('button', { class: cur === a ? 'on' : null, title: a, onclick: () => { p[key] = a; save(); render(); } }, h('img', { src: `art/${a}.png`, alt: a }))));
+
+function picRow(p, key, label) {
+  const v = p[key] || '';
+  const src = artSrc(v);
+  const btns = [h('button', { onclick: () => openLib(p, key) }, 'Choose a picture')];
+  if (p.launcher === 'prism:game') btns.push(h('button', { class: 'ghost', onclick: () => { p[key] = 'prism:icon'; save(); render(); } }, 'Use the instance icon'));
+  if (v) btns.push(h('button', { class: 'ghost', onclick: () => { p[key] = ''; save(); render(); } }, 'Remove'));
+  return h('div', {}, h('label', { text: label }),
+    h('div', { class: 'pic-row' },
+      h('div', { class: 'pic-now' }, src ? h('img', { src, alt: picName(v) }) : h('span', { class: 'none', text: 'None' })),
+      h('div', { class: 'pic-info' }, h('b', { text: picName(v) }), h('div', { class: 'btns' }, btns))));
 }
 
 function profilePage() {
   const p = prof();
   if (!p) return h('div', { class: 'page' }, h('p', { text: 'Make a profile to get started.' }));
-  const iconBtn = h('button', { class: 'pick', title: 'Change icon', onclick: () => { const i = (ART.indexOf(p.icon) + 1) % ART.length; p.icon = ART[i]; save(); render(); } }, h('img', { src: `art/${ART.includes(p.icon) ? p.icon : 'legend'}.png`, alt: '' }));
-  const name = h('input', { value: p.name, maxlength: 40, 'aria-label': 'Profile name', oninput: e => { p.name = e.target.value; save(); $('#profiles .sel span').textContent = p.name; } });
+  const iconBtn = h('button', { class: 'pick', title: 'Change the profile icon', onclick: () => openLib(p, 'icon') }, h('img', { src: iconSrc(p), alt: 'Profile icon' }));
+  const name = h('input', { value: p.name, maxlength: 40, 'aria-label': 'Profile name', oninput: e => { p.name = e.target.value; save(); const t = document.querySelector(`#profiles .tile[data-id="${p.id}"] .nm`); if (t) t.textContent = p.name; } });
   return h('div', { class: 'page' },
     h('div', { class: 'titlebar' }, iconBtn, name),
     h('div', { class: 'box' }, h('h3', { text: 'What people see' }), h('p', { class: 'sub', text: 'The word in front comes from Discord, which only allows these four.' }),
@@ -100,11 +121,11 @@ function profilePage() {
       toggle('Show a timer', p.timer, v => { p.timer = v; save(); render(); }), timerBox(p)),
     h('div', { class: 'box' }, h('h3', { text: 'Party size (optional)' }), h('p', { class: 'sub', text: 'Shows something like "(2 of 4)" after the second line. Leave both empty to hide it.' }),
       h('div', { class: 'row' }, num(p, 'partySize', 'People in the party', 999), num(p, 'partyMax', 'Out of', 999))),
-    h('div', { class: 'box' }, h('h3', { text: 'Pictures' }), h('p', { class: 'sub', text: 'Pick one of the built-in pictures, or paste a picture name from your Art Assets or an https link.' }),
-      h('label', { text: 'Big picture' }), artPicker(p, 'largeImage'),
-      h('div', { class: 'row', style: 'margin-top:12px' }, field(p, 'largeImage', 'Or a picture name or link', 'https://…', 256), field(p, 'largeText', 'Hover text', 'Minecraft')),
-      h('label', { text: 'Small badge' }), artPicker(p, 'smallImage'),
-      h('div', { class: 'row', style: 'margin-top:12px' }, field(p, 'smallImage', 'Or a picture name or link', '', 256), field(p, 'smallText', 'Hover text', ''))),
+    h('div', { class: 'box' }, h('h3', { text: 'Pictures' }), h('p', { class: 'sub', text: 'Pick a logo from the library, or paste a picture name from your Art Assets or an https link.' }),
+      picRow(p, 'largeImage', 'Big picture'),
+      h('div', { class: 'row' }, field(p, 'largeImage', 'Or a picture name or link', 'https://…', 256), field(p, 'largeText', 'Hover text', 'Minecraft')),
+      picRow(p, 'smallImage', 'Small badge'),
+      h('div', { class: 'row' }, field(p, 'smallImage', 'Or a picture name or link', '', 256), field(p, 'smallText', 'Hover text', ''))),
     h('div', { class: 'box' }, h('h3', { text: 'Buttons' }), h('p', { class: 'sub', text: 'Up to two. Each one opens its link when someone clicks it.' }),
       h('div', { class: 'row' }, field(p, 'button1', 'Button 1 text', 'Watch my stream', 32), field(p, 'button1Url', 'Button 1 link', 'https://', 512)),
       h('div', { class: 'row' }, field(p, 'button2', 'Button 2 text', '', 32), field(p, 'button2Url', 'Button 2 link', 'https://', 512)),
@@ -112,14 +133,32 @@ function profilePage() {
     h('div', { class: 'box' }, h('h3', { text: 'Clickable text (optional)' }), h('p', { class: 'sub', text: 'Make the description, the second line or the big picture open a link when someone clicks it.' }),
       h('div', { class: 'row' }, field(p, 'detailsUrl', 'Description link', 'https://', 256), field(p, 'stateUrl', 'Second line link', 'https://', 256)),
       h('div', { class: 'row one' }, field(p, 'largeUrl', 'Big picture link', 'https://', 256))),
-    h('div', { class: 'box' }, h('h3', { text: 'Switch on by itself (optional)' }), h('p', { class: 'sub', text: 'While this program is open, this status shows by itself. When you close it, your old status comes back.' }),
-      h('div', { class: 'row one' }, field(p, 'launcher', 'Program name', 'prismlauncher.exe', 64))),
+    autoBox(p),
     h('div', { class: 'box' }, h('h3', { text: 'Different Discord app (optional)' }), h('p', { class: 'sub', text: 'Leave empty to use the Application ID from Settings. Use another one if you want this profile to show a different app name.' }),
       h('div', { class: 'row one' }, field(p, 'appId', 'Application ID for this profile', 'Uses the one in Settings', 20))),
     h('div', { class: 'foot' },
       h('button', { class: 'ghost', onclick: shareProfile }, 'Copy share code'),
       h('button', { class: 'ghost', onclick: duplicate }, 'Duplicate'),
       h('button', { class: 'ghost danger', onclick: remove }, 'Delete profile')));
+}
+
+function autoBox(p) {
+  const mode = !p.launcher ? '' : p.launcher === 'prism:game' ? 'prism' : 'exe';
+  const pick = m => {
+    if (m === mode) return;
+    p.launcher = m === 'prism' ? 'prism:game' : m === 'exe' ? (p._exe || 'prismlauncher.exe') : '';
+    if (m === 'prism' && !p.details) p.details = '{instance}';
+    save(); render();
+  };
+  return h('div', { class: 'box' }, h('h3', { text: 'Switch on by itself (optional)' }),
+    h('p', { class: 'sub', text: 'This status shows by itself while something is running. When it stops, your old status comes back.' }),
+    h('div', { class: 'row one' }, seg([['', 'Off'], ['exe', 'While a program is open'], ['prism', 'While a Prism instance is running']], mode, pick, 'Switch on by itself')),
+    mode === 'exe' ? h('div', { class: 'row one' }, field(p, 'launcher', 'Program name', 'prismlauncher.exe', 64)) : null,
+    mode === 'prism' ? h('div', {},
+      h('p', { class: 'note', text: 'When you start an instance in Prism Launcher, this profile shows its name and icon. Type these words in any text box and they get filled in:' }),
+      h('div', { class: 'vars' }, ['{instance}', '{version}', '{loader}', '{pack}'].map(v => h('code', { text: v }))),
+      h('p', { class: 'note', text: S.game ? `Playing now: ${S.game.instance}${S.game.version ? ' on ' + S.game.version : ''}.` : 'No instance is running right now, so the preview uses an example.' }),
+      h('p', { class: 'note', text: "Prism's own icons and Modrinth modpack icons show on Discord. A custom icon you added yourself only lives on your PC, so the Prism logo shows instead." })) : null);
 }
 
 function settingsPage() {
@@ -130,11 +169,11 @@ function settingsPage() {
     h('div', { class: 'box' }, h('h3', { text: 'Your Discord application' }), h('p', { class: 'sub', text: 'You only set this up once.' }),
       h('div', { class: 'row' }, h('div', {}, h('label', { text: 'Application ID' }), inp('appId', '17 to 20 digits', 20)),
         h('div', {}, h('label', { text: 'Its name (for the preview only)' }), inp('appName', 'My Status', 40)))),
-    h('div', { class: 'box' }, h('h3', { text: 'Upload the pictures (one time)' }),
+    h('div', { class: 'box' }, h('h3', { text: 'Upload the built-in pictures (optional)' }),
       h('ol', { class: 'steps' },
         h('li', {}, 'Open ', h('a', { href: '#', onclick: e => { e.preventDefault(); openLink('https://discord.com/developers/applications'); } }, 'discord.com/developers/applications'), ' and click your app.'),
         h('li', { text: 'Go to Rich Presence, then Art Assets.' }),
-        h('li', {}, 'Upload the pictures from the Art Assets folder. Keep their names (minecraft, poetry, gaming…).', h('div', { style: 'margin:6px 0 4px' }, h('button', { onclick: exportArt }, 'Save the pictures to a folder'))),
+        h('li', {}, 'Only needed for the built-in pictures (poetry, studying, legend…). Logos from the library work without uploading. Upload the pictures from the Art Assets folder and keep their names.', h('div', { style: 'margin:6px 0 4px' }, h('button', { onclick: exportArt }, 'Save the pictures to a folder'))),
         h('li', { text: 'Save. New pictures can take a few minutes to show up on Discord.' }))),
     h('div', { class: 'box' }, h('h3', { text: 'Theme' }), h('p', { class: 'sub', text: 'Pick the look you like. It is saved for next time.' }), Themes.picker()),
     rotateBox(st),
@@ -201,7 +240,8 @@ function aboutBox() {
   return h('div', { class: 'box about' }, h('h3', { text: 'About and privacy' }),
     h('p', {}, 'Legend Presence ' + S.version + '. Made by Legend. Questions or bugs: ', h('span', { class: 'mail', text: 'LegendN121121@gmail.com' })),
     h('p', { class: 'sub', text: 'Free and open source under the MIT License. No ads, no accounts, no payments.' }),
-    h('p', { class: 'sub', text: 'Your profiles stay on this PC. The app only talks to the Discord app on this PC. It never asks for your Discord password or token, and it sends nothing to me.' }),
+    h('p', { class: 'sub', text: 'Your profiles stay on this PC. The app talks to the Discord app on this PC, never asks for your Discord password or token, and sends nothing to me.' }),
+    h('p', { class: 'sub', text: 'Pictures in the logo library load from Wikimedia Commons, Steam, GitHub and wsrv.nl. For Modrinth modpack instances, the app asks Modrinth for the pack icon.' }),
     h('p', { class: 'sub', text: 'Not made by or affiliated with Discord. Game and app names and logos belong to their owners.' }),
     h('p', { class: 'links' }, link(REPO + '/blob/main/PRIVACY.md', 'Privacy policy'), link(REPO + '/blob/main/TERMS.md', 'Terms of use'), link(REPO, 'Source code'), link(REPO + '/releases', 'Updates')));
 }
@@ -211,23 +251,24 @@ function preview() {
   if (!p) return;
   const type = (TYPES.find(t => t[0] === p.type) || TYPES[0])[1];
   const appName = S.store.appName || 'Your app name';
-  const shown = p.show === 2 ? (p.details || appName) : p.show === 1 ? (p.state || appName) : appName;
+  const det = fillText(p.details), stt = fillText(p.state);
+  const shown = p.show === 2 ? (det || appName) : p.show === 1 ? (stt || appName) : appName;
   $('#pvUser').textContent = S.user || 'You';
   $('#pvLine').textContent = `${type} ${shown}`;
   $('#pvHead').textContent = type;
   $('#pvName').textContent = appName;
-  $('#pvDetails').textContent = p.details || '';
-  $('#pvState').textContent = (p.state || '') + (p.state && p.partySize > 0 && p.partyMax >= p.partySize ? ` (${p.partySize} of ${p.partyMax})` : '');
+  $('#pvDetails').textContent = det;
+  $('#pvState').textContent = stt + (stt && p.partySize > 0 && p.partyMax >= p.partySize ? ` (${p.partySize} of ${p.partyMax})` : '');
   const big = artSrc(p.largeImage), small = artSrc(p.smallImage);
   const bi = $('#pvBig'); bi.style.visibility = big ? 'visible' : 'hidden'; if (big) bi.src = big;
-  bi.alt = big ? (p.largeText || 'Big picture') : '';
-  $('#pvSmall').alt = small ? (p.smallText || 'Small picture') : '';
+  bi.alt = big ? (fillText(p.largeText) || 'Big picture') : ''; bi.title = fillText(p.largeText);
+  $('#pvSmall').alt = small ? (fillText(p.smallText) || 'Small picture') : ''; $('#pvSmall').title = fillText(p.smallText);
   const si = $('#pvSmall'); si.style.display = small && big ? '' : 'none'; if (small) si.src = small;
   $('#pvDetails').classList.toggle('link', !!(p.details && p.detailsUrl));
   $('#pvState').classList.toggle('link', !!(p.state && p.stateUrl));
   const btns = [[p.button1, p.button1Url], [p.button2, p.button2Url]].filter(b => (b[0] || '').trim());
   $('#pvButtons').replaceChildren(...btns.map(([t, u]) => h('button', { text: t, title: u || 'No link yet', onclick: () => openLink(u) })));
-  $('#pvHint').textContent = btns.length ? 'Click a button here to test its link. On Discord, only other people see your buttons.' : 'Pictures show on Discord once they are in your app\'s Art Assets, or if you use an https link.';
+  $('#pvHint').textContent = btns.length ? 'Click a button here to test its link. On Discord, only other people see your buttons.' : 'Logos from the library and https links show on Discord right away. Built-in pictures need uploading once.';
   $('#pvTime').dataset.on = p.timer ? '1' : '';
   tick();
 }
@@ -246,6 +287,7 @@ function tick() {
     t.textContent = fmt(Math.max(0, Math.floor(d / 1000) - now)) + ' left'; return;
   }
   let start = S.active && p && S.active === p.id && S.start ? S.start : now;
+  if (p && p.launcher === 'prism:game' && S.game && S.game.since) start = S.game.since;
   if (mode === 'clock') { const d = new Date(); d.setHours(0, 0, 0, 0); start = Math.floor(d / 1000); }
   t.textContent = fmt(Math.max(0, now - start)) + ' elapsed';
 }
@@ -282,11 +324,61 @@ async function go() {
   if (r.ok) toast('Now showing on Discord');
 }
 
+// ---- Picture library
+let libFor = null, libCat = 'All';
+const BUILTIN = 'Built-in';
+function libItems() {
+  const builtin = ART.map(a => ({ name: a[0].toUpperCase() + a.slice(1), cat: BUILTIN, url: a, src: `art/${a}.png` }));
+  return [...Logos.all.map(l => ({ ...l, src: l.url })), ...builtin];
+}
+function openLib(p, key) {
+  libFor = { p, key };
+  $('#libTitle').textContent = key === 'icon' ? 'Pick a profile icon' : key === 'smallImage' ? 'Pick a small badge' : 'Pick a big picture';
+  $('#libSearch').value = '';
+  drawLib();
+  $('#lib').showModal();
+  setTimeout(() => $('#libSearch').focus(), 30);
+}
+function drawLib() {
+  const q = $('#libSearch').value.trim().toLowerCase();
+  const cats = ['All', ...Logos.cats, BUILTIN];
+  $('#libCats').replaceChildren(...cats.map(c => h('button', { class: c === libCat ? 'on' : null, 'aria-pressed': c === libCat ? 'true' : 'false', onclick: () => { libCat = c; drawLib(); } }, c)));
+  const cur = libFor ? (libFor.p[libFor.key] || '') : '';
+  const list = libItems().filter(x => (libCat === 'All' || x.cat === libCat) && (!q || x.name.toLowerCase().includes(q) || x.cat.toLowerCase().includes(q)));
+  $('#libGrid').replaceChildren(...(list.length ? list.map(x => h('button', { class: x.url === cur ? 'on' : null, title: x.name + ' (' + x.cat + ')', onclick: () => pickLib(x) },
+    h('span', { class: 'th' }, h('img', { src: x.src, alt: '', loading: 'lazy' })), h('span', { text: x.name }))) : [h('p', { class: 'empty', text: 'Nothing matches. You can still paste any https picture link in the box under the picture.' })]));
+}
+function pickLib(x) {
+  const { p, key } = libFor;
+  const old = p[key];
+  p[key] = x.url;
+  if (key === 'largeImage') {
+    if (!p.largeText || p.largeText === (Logos.byUrl(old) || {}).name) p.largeText = x.cat === BUILTIN ? p.largeText : x.name;
+    if (!p.icon || p.icon === old || p.icon === 'legend') p.icon = x.url; // the profile icon follows the big picture
+  }
+  $('#lib').close(); save(); render();
+  toast(x.name + ' picked');
+}
+$('#libSearch').oninput = drawLib;
+$('#libClose').onclick = () => $('#lib').close();
+$('#lib').addEventListener('click', e => { if (e.target === $('#lib')) $('#lib').close(); });
+
+// ---- Dock: a little pop on the picked tile, and the mouse wheel scrolls sideways
+function popTile(id) {
+  const t = document.querySelector(`#profiles .tile[data-id="${id}"]`);
+  if (!t) return;
+  t.classList.add('pop'); t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  setTimeout(() => t.classList.remove('pop'), 400);
+}
+$('#profiles').addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+document.body.classList.add('intro');
+setTimeout(() => document.body.classList.remove('intro'), 1400);
+
 $('#go').onclick = go;
 $('#stop').onclick = async () => { const r = await api('/api/clear', {}); setState(r.state); toast('Status removed'); };
 $('#add').onclick = addProfile;
 $('#settingsBtn').onclick = () => { page = 'settings'; render(); };
 setInterval(tick, 1000);
-setInterval(async () => { await api('/api/ping', {}); const st = await api('/api/state'); S.connected = st.connected; S.active = st.active; S.start = st.start; S.user = st.user; if (st.error !== S.error) { S.error = st.error; render(); } else { const pill = $('#pill'); pill.className = 'pill' + (S.active ? (S.connected ? ' on' : ' off') : ''); } }, 5000);
+setInterval(async () => { await api('/api/ping', {}); const st = await api('/api/state'); S.connected = st.connected; S.active = st.active; S.start = st.start; S.user = st.user; const g = JSON.stringify(st.game || null); if (g !== JSON.stringify(S.game || null)) { S.game = st.game; render(); } if (st.error !== S.error) { S.error = st.error; render(); } else { const pill = $('#pill'); pill.className = 'pill' + (S.active ? (S.connected ? ' on' : ' off') : ''); } }, 5000);
 window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye'));
 api('/api/ping', {}).then(() => api('/api/state')).then(st => { setState(st); if (!st.store.appId) { page = 'settings'; render(); } });

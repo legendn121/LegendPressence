@@ -8,24 +8,23 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<aside id="side">
+<header id="appbar">
   <div class="brand"><img src="art/face.png" alt=""><div><b>Legend Presence</b><small id="ver"></small></div></div>
-  <div class="side-label">Profiles</div>
-  <nav id="profiles"></nav>
-  <button id="add" class="nav-item">New profile</button>
-  <div class="side-foot">
-    <button id="settingsBtn" class="nav-item">Settings</button>
-    <p class="made-by">Made by <b>Legend</b><br><span>LegendN121121@gmail.com</span></p>
+  <div id="pill" class="pill"><span class="dot"></span><span id="pillText">Not showing</span></div>
+  <div class="spacer"></div>
+  <button id="stop" hidden>Stop showing</button>
+  <button id="go" class="primary">Show on Discord</button>
+</header>
+
+<nav id="dock" aria-label="Profiles">
+  <div id="profiles" role="list"></div>
+  <button id="add" class="tile add" title="New profile"><span class="ic" aria-hidden="true">+</span><span class="nm">New</span></button>
+  <div class="dock-end">
+    <button id="settingsBtn" class="tile" title="Settings"><span class="ic gear" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></span><span class="nm">Settings</span></button>
   </div>
-</aside>
+</nav>
 
 <main id="main">
-  <header id="top">
-    <div id="pill" class="pill"><span class="dot"></span><span id="pillText">Not showing</span></div>
-    <div class="spacer"></div>
-    <button id="stop" hidden>Stop showing</button>
-    <button id="go" class="primary">Show on Discord</button>
-  </header>
   <div id="err" class="err" hidden></div>
   <div id="editor"></div>
 </main>
@@ -58,7 +57,19 @@
   <p class="hint" id="pvHint"></p>
 </aside>
 
+<dialog id="lib" aria-labelledby="libTitle">
+  <div class="lib-head">
+    <h2 id="libTitle">Pick a picture</h2>
+    <input id="libSearch" type="search" placeholder="Search, like Fortnite or Spotify" aria-label="Search pictures">
+    <button id="libClose" class="ghost" aria-label="Close">Close</button>
+  </div>
+  <div id="libCats" class="lib-cats" role="group" aria-label="Category"></div>
+  <div id="libGrid" class="lib-grid"></div>
+  <p class="lib-note">Logos come from Wikimedia Commons, Steam, GitHub and Prism Launcher, and belong to their owners. Discord loads them straight from those sites, so there is nothing to upload. Built-in pictures need uploading once (see Settings).</p>
+</dialog>
+
 <div id="toast"></div>
+<script src="logos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

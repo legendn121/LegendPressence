@@ -16,7 +16,7 @@ Don't use the app to pretend to be someone else, mislead people about who you ar
 
 ## Pictures and names
 
-The built-in pictures were made for this app and you can use them in your status. Game and app names and logos, like Minecraft, Prism Launcher, Modrinth and CurseForge, belong to their owners. They are only shown to say what you are using. If you upload your own pictures, make sure you are allowed to use them.
+The built-in pictures were made for this app and you can use them in your status. The logo library only links to public pictures. Game and app names and logos, like Minecraft, Fortnite, Spotify, Prism Launcher, Modrinth and CurseForge, belong to their owners. Use them only to say what you are actually playing, watching or using, not to pretend to be that company or to sell anything. If you upload your own pictures, make sure you are allowed to use them.
 
 ## No warranty
 

@@ -15,6 +15,9 @@ If you'd rather not install anything, download **Legend Presence.exe** from the 
 - **Profiles**: make as many statuses as you want. Pick Playing, Listening to, Watching or Competing in, write two lines, add pictures, buttons and a timer.
 - **Buttons and clickable text**: add up to two buttons, and give your description, second line or big picture its own link.
 - **Launcher detection**: when Prism Launcher, the Modrinth App or CurseForge is open, your status switches to it by itself and goes back to your old status when you close it.
+- **Logo library**: about 175 real logos to pick from, like Fortnite, Rocket League, Call of Duty, Valorant, Minecraft, Spotify, YouTube, TikTok, Twitch and VS Code. They are public pictures, so they show on Discord without uploading anything.
+- **Prism instances**: start an instance in Prism Launcher and your status shows its name, Minecraft version, mod loader and icon by itself.
+- **Profile bar**: all your profiles sit in one row at the top, like a taskbar.
 - **Timers**: show time since you started, today's time, or a countdown to a time you pick.
 - **Party size**: show something like "(2 of 4)" after the second line.
 - **Take turns**: switch between a few profiles on a timer, from every 20 seconds to every 30 minutes.

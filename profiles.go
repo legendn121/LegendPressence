@@ -30,7 +30,7 @@ type Profile struct {
 	Button1URL string `json:"button1Url"`
 	Button2    string `json:"button2"`
 	Button2URL string `json:"button2Url"`
-	Launcher   string `json:"launcher,omitempty"` // exe name: shown by itself while that app is open
+	Launcher   string `json:"launcher,omitempty"`   // exe name: shown by itself while that app is open
 	DetailsURL string `json:"detailsUrl,omitempty"` // clicking the description opens this
 	StateURL   string `json:"stateUrl,omitempty"`   // clicking the second line opens this
 	LargeURL   string `json:"largeUrl,omitempty"`   // clicking the big picture opens this
@@ -57,6 +57,7 @@ type Store struct {
 	Launchers   bool      `json:"launchersAdded"`        // launcher profiles were added once
 	Theme       *Theme    `json:"theme,omitempty"`       // the look picked in Settings
 	Rotate      Rotate    `json:"rotate"`                // take turns showing profiles
+	LogosV2     bool      `json:"logosV2"`               // built-in profiles moved to the logo library
 }
 
 // Theme is a mode (the greys) plus an accent colour, both picked in Settings.
@@ -80,22 +81,23 @@ func storePath() string { return filepath.Join(dataDir(), "profiles.json") }
 // Launcher profiles switch on by themselves while that launcher is open.
 func launcherProfiles() []Profile {
 	return []Profile{
-		{ID: "prism", Name: "Prism Launcher", Icon: "minecraft", Type: 0, Show: 2, Details: "On Prism Launcher", State: "Minecraft", LargeImage: "https://github.com/PrismLauncher.png", LargeText: "Prism Launcher", Timer: true, Launcher: "prismlauncher.exe"},
-		{ID: "modrinth", Name: "Modrinth App", Icon: "minecraft", Type: 0, Show: 2, Details: "On Modrinth", State: "Minecraft", LargeImage: "https://github.com/modrinth.png", LargeText: "Modrinth App", Timer: true, Launcher: "modrinth app.exe"},
-		{ID: "curseforge", Name: "CurseForge", Icon: "minecraft", Type: 0, Show: 2, Details: "On CurseForge", State: "Minecraft", LargeImage: "https://www.curseforge.com/favicon.png", LargeText: "CurseForge", Timer: true, Launcher: "curseforge.exe"},
+		prismGameProfile(),
+		{ID: "prism", Name: "Prism Launcher", Icon: logoPrism, Type: 0, Show: 2, Details: "On Prism Launcher", State: "Minecraft", LargeImage: logoPrism, LargeText: "Prism Launcher", Timer: true, Launcher: "prismlauncher.exe"},
+		{ID: "modrinth", Name: "Modrinth App", Icon: logoModrinth, Type: 0, Show: 2, Details: "On Modrinth", State: "Minecraft", LargeImage: logoModrinth, LargeText: "Modrinth App", Timer: true, Launcher: "modrinth app.exe"},
+		{ID: "curseforge", Name: "CurseForge", Icon: logoCurseForge, Type: 0, Show: 2, Details: "On CurseForge", State: "Minecraft", LargeImage: logoCurseForge, LargeText: "CurseForge", Timer: true, Launcher: "curseforge.exe"},
 	}
 }
 
 func defaultProfiles() []Profile {
 	return []Profile{
-		{ID: "minecraft", Name: "Minecraft", Icon: "minecraft", Type: 0, Show: 2, Details: "Minecraft", State: "Survival", LargeImage: "minecraft", LargeText: "Minecraft", Timer: true},
+		{ID: "minecraft", Name: "Minecraft", Icon: logoMinecraft, Type: 0, Show: 2, Details: "Minecraft", State: "Survival", LargeImage: logoMinecraft, LargeText: "Minecraft", Timer: true},
 		{ID: "poetry", Name: "Poetry", Icon: "poetry", Type: 0, Show: 2, Details: "Poetry", State: "Writing poetry", LargeImage: "poetry", Timer: true},
-		{ID: "gaming", Name: "Gaming", Icon: "gaming", Type: 0, Show: 2, Details: "Gaming", State: "Just vibing", LargeImage: "gaming", Timer: true},
-		{ID: "music", Name: "Listening", Icon: "music", Type: 2, Show: 2, Details: "Some good music", State: "On Spotify", LargeImage: "music", Timer: false},
-		{ID: "watching", Name: "Watching", Icon: "watching", Type: 3, Show: 2, Details: "A movie", State: "Do not disturb", LargeImage: "watching", Timer: true},
-		{ID: "live", Name: "Live on TikTok", Icon: "live", Type: 0, Show: 2, Details: "Live on TikTok", State: "Minecraft stream", LargeImage: "live", Timer: true, Button1: "Watch the stream", Button1URL: "https://www.tiktok.com/"},
+		{ID: "gaming", Name: "Gaming", Icon: logoSteam, Type: 0, Show: 2, Details: "Gaming", State: "Just vibing", LargeImage: logoSteam, LargeText: "Steam", Timer: true},
+		{ID: "music", Name: "Listening", Icon: logoSpotify, Type: 2, Show: 2, Details: "Some good music", State: "On Spotify", LargeImage: logoSpotify, LargeText: "Spotify", Timer: false},
+		{ID: "watching", Name: "Watching", Icon: logoYouTube, Type: 3, Show: 2, Details: "YouTube", State: "Do not disturb", LargeImage: logoYouTube, LargeText: "YouTube", Timer: true},
+		{ID: "live", Name: "Live on TikTok", Icon: logoTikTok, Type: 0, Show: 2, Details: "Live on TikTok", State: "Minecraft stream", LargeImage: logoTikTok, LargeText: "TikTok", Timer: true, Button1: "Watch the stream", Button1URL: "https://www.tiktok.com/"},
 		{ID: "studying", Name: "Studying", Icon: "studying", Type: 0, Show: 2, Details: "Studying", State: "Locked in", LargeImage: "studying", Timer: true},
-		{ID: "coding", Name: "Coding", Icon: "coding", Type: 0, Show: 2, Details: "Coding", State: "Building an app", LargeImage: "coding", Timer: true},
+		{ID: "coding", Name: "Coding", Icon: logoVSCode, Type: 0, Show: 2, Details: "Coding", State: "Building an app", LargeImage: logoVSCode, LargeText: "VS Code", Timer: true},
 	}
 }
 
@@ -112,6 +114,9 @@ func loadStore() *Store {
 					s.Profiles = append(s.Profiles, lp)
 				}
 			}
+		}
+		if s.upgradeLogos() {
+			_ = s.saveLocked()
 		}
 		return s
 	}
@@ -136,6 +141,7 @@ func loadStore() *Store {
 		s.LastActive = "minecraft"
 	}
 	s.Launchers = true
+	s.LogosV2 = true
 	// Old app: %APPDATA%\DiscordStatusApp\settings.json (fields are capitalised).
 	var old struct {
 		AppId, Details, State, LargeImage, LargeText, SmallImage, SmallText string
@@ -160,6 +166,11 @@ func loadStore() *Store {
 func (s *Store) save() error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
+	return s.saveLocked()
+}
+
+// saveLocked writes profiles.json; the caller holds storeMu.
+func (s *Store) saveLocked() error {
 	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
 		return err
 	}

@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -33,11 +33,13 @@ type Server struct {
 	lastPing  time.Time
 	windowOn  bool
 	quit      chan struct{}
-	keepAlive bool // dev mode: never exit on its own
-	autoOn    string // launcher profile switched on by itself
-	autoFrom  string // what was showing before that
+	keepAlive bool      // dev mode: never exit on its own
+	autoOn    string    // launcher profile switched on by itself
+	autoFrom  string    // what was showing before that
 	rotNext   time.Time // when the next profile in the rotation goes up
 	rotIdx    int
+	game      *prismGame // the Prism instance being played, if any
+	gameSeen  string     // what was last shown for it (instance and icon)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -114,18 +116,19 @@ func (s *Server) routes() http.Handler {
 }
 
 type stateView struct {
-	Store     *Store `json:"store"`
-	Active    string `json:"active"`
-	Start     int64  `json:"start"`
-	Connected bool   `json:"connected"`
-	User      string `json:"user"`
-	Error     string `json:"error"`
-	Version   string `json:"version"`
+	Store     *Store     `json:"store"`
+	Active    string     `json:"active"`
+	Start     int64      `json:"start"`
+	Connected bool       `json:"connected"`
+	User      string     `json:"user"`
+	Error     string     `json:"error"`
+	Version   string     `json:"version"`
+	Game      *prismGame `json:"game"`
 }
 
 func (s *Server) view() stateView {
 	return stateView{Store: s.store, Active: s.active, Start: s.start, Connected: s.ipc.Connected(),
-		User: s.ipc.User, Error: s.lastErr, Version: appVersion}
+		User: s.ipc.User, Error: s.lastErr, Version: appVersion, Game: s.game}
 }
 
 func (s *Server) hState(w http.ResponseWriter, r *http.Request) {
@@ -183,13 +186,18 @@ func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
 // applyLocked sends a profile to Discord. If this Discord doesn't know
 // status_display_type yet, it sends again without it and remembers that.
 func (s *Server) applyLocked(id string, keepTimer bool) error {
-	p := s.store.find(id)
-	if p == nil {
+	found := s.store.find(id)
+	if found == nil {
 		return fmt.Errorf("that profile no longer exists")
 	}
+	filled := fill(*found, s.game)
+	p := &filled
 	start := time.Now().Unix()
 	if keepTimer && s.active == id && s.start > 0 {
 		start = s.start
+	}
+	if found.Launcher == "prism:game" && s.game != nil && s.game.Since > 0 {
+		start = s.game.Since
 	}
 	withShow := s.store.StatusFixOK == nil || *s.store.StatusFixOK
 	act, probs := p.Build(s.store, start, withShow)
@@ -331,23 +339,43 @@ func (s *Server) rotateLocked() {
 // open, then puts back what was showing before once it closes.
 func (s *Server) checkLaunchersLocked() {
 	run := runningExes()
+	s.game = detectPrismGame(run)
+	seen := ""
+	if s.game != nil {
+		seen = s.game.key + "|" + s.game.Icon
+	}
 	var open *Profile
-	for i := range s.store.Profiles {
-		p := &s.store.Profiles[i]
-		if l := strings.ToLower(strings.TrimSpace(p.Launcher)); l != "" && run[l] {
-			open = p
-			break
+	// A running Prism instance wins over the launcher profiles.
+	for pass := 0; pass < 2 && open == nil; pass++ {
+		for i := range s.store.Profiles {
+			p := &s.store.Profiles[i]
+			l := strings.ToLower(strings.TrimSpace(p.Launcher))
+			if pass == 0 && l == "prism:game" && s.game != nil {
+				open = p
+				break
+			}
+			if pass == 1 && l != "" && l != "prism:game" && run[l] {
+				open = p
+				break
+			}
 		}
 	}
 	if open != nil {
 		if s.autoOn == open.ID {
-			return // already switched; if they picked something else by hand, leave it
+			// Already switched. A different instance, or its icon arriving, shows again.
+			if open.Launcher == "prism:game" && s.active == open.ID && seen != s.gameSeen {
+				if s.applyLocked(open.ID, false) == nil {
+					s.gameSeen = seen
+				}
+			}
+			return // if they picked something else by hand, leave it
 		}
 		if s.autoOn == "" {
 			s.autoFrom = s.active
 		}
 		if err := s.applyLocked(open.ID, true); err == nil {
 			s.autoOn = open.ID
+			s.gameSeen = seen
 		}
 		return
 	}
