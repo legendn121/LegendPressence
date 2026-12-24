@@ -127,7 +127,7 @@ func discordSays(m map[string]any) string {
 	if msg == "" {
 		return ""
 	}
-	return " (Discord says: " + msg + ")"
+	return fmt.Sprintf(" (Discord says: %s)", msg)
 }
 
 func (c *IPC) connectLocked(clientID string) error {

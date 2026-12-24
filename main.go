@@ -89,6 +89,15 @@ func main() {
 		s.mu.Unlock()
 	}
 
+	s.mu.Lock()
+	s.startTrayLocked()
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.tray.Close()
+		s.mu.Unlock()
+	}()
+
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", s.port, token)
 	if dev {
 		fmt.Println(url)
@@ -99,6 +108,18 @@ func main() {
 		s.mu.Lock()
 		s.lastPing, s.windowOn = time.Now(), true // give the window time to load
 		s.mu.Unlock()
+		if windowDone != nil {
+			go func() {
+				<-windowDone
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.tray != nil && !s.store.TrayHinted {
+					s.store.TrayHinted = true
+					_ = s.store.save()
+					s.tray.Notify(tr("Legend Presence is still running"), tr("It keeps your status up and switches it by itself. Right-click this icon to open it or quit."))
+				}
+			}()
+		}
 	}
 	s.watch()
 	s.mu.Lock()

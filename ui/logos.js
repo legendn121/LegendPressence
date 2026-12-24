@@ -4,9 +4,10 @@
 // art belong to their owners; they are only used to show what you are doing.
 // Entry: [name, category, kind, key, padToSquare]. Kinds: s = Steam store art,
 // t = Wikimedia Commons file (drawn at 960 px), o = Commons file as uploaded,
-// g = GitHub avatar, p = Prism Launcher instance icon.
+// g = GitHub avatar, p = Prism Launcher instance icon, n = animated Noto emoji
+// (Google, CC BY 4.0), which moves on Discord.
 const Logos = (() => {
-  const CATS = { Ga: 'Games', Mc: 'Minecraft', La: 'Launchers and stores', Mu: 'Music', Vi: 'Video and streaming', So: 'Social', Co: 'Coding and making', St: 'Study and work' };
+  const CATS = { Ga: 'Games', Mc: 'Minecraft', La: 'Launchers and stores', Mu: 'Music', Vi: 'Video and streaming', So: 'Social', Co: 'Coding and making', St: 'Study and work', An: 'Animated' };
   const WM = 'upload.wikimedia.org/wikipedia/commons/';
   const PRISM = 'raw.githubusercontent.com/PrismLauncher/PrismLauncher/develop/launcher/resources/multimc/scalable/instances/';
   const pad = u => `https://wsrv.nl/?url=${u}&w=512&h=512&fit=contain&output=png`;
@@ -17,6 +18,7 @@ const Logos = (() => {
       return `https://wsrv.nl/?url=cdn.cloudflare.steamstatic.com/steam/apps/${id}/logo.png&trim=10${x ? '&' + x : ''}&w=512&h=512&fit=contain&output=png`;
     } else if (k === 'p') u = PRISM + a + '.svg';
     else if (k === 'g') return `https://avatars.githubusercontent.com/${a}?s=512`;
+    else if (k === 'n') return `https://fonts.gstatic.com/s/e/notoemoji/latest/${a}/512.gif`;
     else if (k === 't') return `https://${WM}thumb/${a}/960px-${a.split('/').pop()}.png`;
     else return `https://${WM}${a}`;
     return p ? pad(u) : 'https://' + u;
@@ -179,8 +181,76 @@ const Logos = (() => {
     ["Teams","St","t","0/07/Microsoft_Office_Teams_%282025%E2%80%93present%29.svg",0],
     ["Zoom","St","o","9/9d/Zoom_meeting_app_icon.png",0],
     ["Google Classroom","St","t","1/19/Google_Classroom_Logo.svg",0],
-    ["Obsidian","St","g","obsidianmd",0]];
-  const all = LIST.map(e => ({ name: e[0], cat: CATS[e[1]], url: url(e), steam: e[2] === 's' }));
+    ["Obsidian","St","g","obsidianmd",0],
+    ["Fire","An","n","1f525",0],
+    ["Red heart","An","n","2764_fe0f",0],
+    ["Sparkling heart","An","n","1f496",0],
+    ["Smiling with hearts","An","n","1f970",0],
+    ["Heart eyes","An","n","1f60d",0],
+    ["Kiss","An","n","1f618",0],
+    ["Rose","An","n","1f339",0],
+    ["Sparkles","An","n","2728",0],
+    ["Glowing star","An","n","1f31f",0],
+    ["Lightning","An","n","26a1",0],
+    ["Rainbow","An","n","1f308",0],
+    ["Snowflake","An","n","2744_fe0f",0],
+    ["Party popper","An","n","1f389",0],
+    ["Party face","An","n","1f973",0],
+    ["Birthday cake","An","n","1f382",0],
+    ["Gift","An","n","1f381",0],
+    ["Rocket","An","n","1f680",0],
+    ["Trophy","An","n","1f3c6",0],
+    ["Crown","An","n","1f451",0],
+    ["Gem","An","n","1f48e",0],
+    ["100","An","n","1f4af",0],
+    ["Bullseye","An","n","1f3af",0],
+    ["Dice","An","n","1f3b2",0],
+    ["Alien monster","An","n","1f47e",0],
+    ["Basketball","An","n","1f3c0",0],
+    ["Football","An","n","26bd",0],
+    ["Checkered flag","An","n","1f3c1",0],
+    ["Siren","An","n","1f6a8",0],
+    ["Bomb","An","n","1f4a3",0],
+    ["Music notes","An","n","1f3b6",0],
+    ["Guitar","An","n","1f3b8",0],
+    ["Laptop","An","n","1f4bb",0],
+    ["Books","An","n","1f4da",0],
+    ["Graduation cap","An","n","1f393",0],
+    ["Light bulb","An","n","1f4a1",0],
+    ["Coffee","An","n","2615",0],
+    ["Popcorn","An","n","1f37f",0],
+    ["Globe","An","n","1f30d",0],
+    ["Crystal ball","An","n","1f52e",0],
+    ["Money with wings","An","n","1f4b8",0],
+    ["Cool face","An","n","1f60e",0],
+    ["Tears of joy","An","n","1f602",0],
+    ["Rolling on the floor","An","n","1f923",0],
+    ["Crying","An","n","1f62d",0],
+    ["Pleading","An","n","1f97a",0],
+    ["Star struck","An","n","1f929",0],
+    ["Thinking","An","n","1f914",0],
+    ["Mind blown","An","n","1f92f",0],
+    ["Sleeping","An","n","1f634",0],
+    ["Yawning","An","n","1f971",0],
+    ["Hot face","An","n","1f975",0],
+    ["Cold face","An","n","1f976",0],
+    ["Angry","An","n","1f621",0],
+    ["Smiling devil","An","n","1f608",0],
+    ["See no evil","An","n","1f648",0],
+    ["Skull","An","n","1f480",0],
+    ["Ghost","An","n","1f47b",0],
+    ["Robot","An","n","1f916",0],
+    ["Eyes","An","n","1f440",0],
+    ["Waving hand","An","n","1f44b",0],
+    ["Thumbs up","An","n","1f44d",0],
+    ["Folded hands","An","n","1f64f",0],
+    ["Flexed arm","An","n","1f4aa",0],
+    ["Brain","An","n","1f9e0",0],
+    ["Cat","An","n","1f431",0],
+    ["Fox","An","n","1f98a",0],
+    ["Water wave","An","n","1f30a",0],
+    ["Jack-o-lantern","An","n","1f383",0]];
+  const all = LIST.map(e => ({ name: e[0], cat: CATS[e[1]], url: url(e), steam: e[2] === 's', anim: e[2] === 'n' }));
   const prismIcon = key => pad(PRISM + key + '.svg');
   return { all, cats: Object.values(CATS), prismIcon, byUrl: u => all.find(x => x.url === u) };
 })();

@@ -18,7 +18,7 @@ import (
 //go:embed ui
 var uiFS embed.FS
 
-const appVersion = "1.2.0"
+const appVersion = "1.3.0"
 
 type Server struct {
 	token string
@@ -40,6 +40,8 @@ type Server struct {
 	rotIdx    int
 	game      *prismGame // the Prism instance being played, if any
 	gameSeen  string     // what was last shown for it (instance and icon)
+	tray      *Tray      // the notification-area icon, nil if off
+	quitOnce  sync.Once
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -124,11 +126,12 @@ type stateView struct {
 	Error     string     `json:"error"`
 	Version   string     `json:"version"`
 	Game      *prismGame `json:"game"`
+	Tray      bool       `json:"tray"` // a tray icon is showing
 }
 
 func (s *Server) view() stateView {
 	return stateView{Store: s.store, Active: s.active, Start: s.start, Connected: s.ipc.Connected(),
-		User: s.ipc.User, Error: s.lastErr, Version: appVersion, Game: s.game}
+		User: s.ipc.User, Error: s.lastErr, Version: appVersion, Game: s.game, Tray: s.tray != nil}
 }
 
 func (s *Server) hState(w http.ResponseWriter, r *http.Request) {
@@ -157,9 +160,43 @@ func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.AppID, s.store.AppName, s.store.AutoApply = strings.TrimSpace(in.AppID), strings.TrimSpace(in.AppName), in.AutoApply
 	s.store.Profiles = ps
-	if in.Theme != nil && len(in.Theme.Mode) <= 20 && len(in.Theme.Accent) <= 20 {
+	if in.Theme != nil && len(in.Theme.Mode) <= 20 && len(in.Theme.Accent) <= 20 && len(in.Theme.Font) <= 20 {
+		if in.Theme.Size != 0 && (in.Theme.Size < 80 || in.Theme.Size > 130) {
+			in.Theme.Size = 100
+		}
 		s.store.Theme = in.Theme
 	}
+	oldLang, relocal := s.store.Lang, false
+	if len(in.Lang) <= 8 {
+		s.store.Lang = in.Lang
+	}
+	if s.store.Lang != oldLang {
+		// While the first setup is open, the ready-made profiles follow the language.
+		if !s.store.SetupDone && !in.SetupDone {
+			s.store.relocalize(oldLang, s.store.Lang)
+			relocal = true
+		}
+		setLang(uiFS, s.store.Lang)
+	}
+	var links []Link
+	for _, l := range in.Links {
+		u := strings.TrimSpace(l.URL)
+		if len(links) < 12 && len(l.Kind) <= 20 && len(u) <= 256 && strings.HasPrefix(strings.ToLower(u), "https://") {
+			links = append(links, Link{Kind: l.Kind, URL: u})
+		}
+	}
+	s.store.Links = links
+	if in.Tray != nil {
+		t := *in.Tray
+		s.store.Tray = &t
+		if t {
+			s.startTrayLocked()
+		} else if s.tray != nil {
+			s.tray.Close()
+			s.tray = nil
+		}
+	}
+	s.store.SetupDone = s.store.SetupDone || in.SetupDone
 	rot := in.Rotate
 	if rot.Every < 20 {
 		rot.Every = 20
@@ -179,8 +216,11 @@ func (s *Server) hSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.Rotate = rot
 	err := s.store.save()
+	if s.tray != nil {
+		s.tray.SetTip(s.tipLocked())
+	}
 	v := s.view()
-	writeJSON(w, map[string]any{"ok": err == nil, "state": v})
+	writeJSON(w, map[string]any{"ok": err == nil, "state": v, "relocalized": relocal})
 }
 
 // applyLocked sends a profile to Discord. If this Discord doesn't know
@@ -268,8 +308,11 @@ func (s *Server) hQuit(w http.ResponseWriter, r *http.Request) {
 	_ = s.clearLocked()
 	s.mu.Unlock()
 	writeJSON(w, map[string]any{"ok": true})
-	go func() { time.Sleep(300 * time.Millisecond); close(s.quit) }()
+	go func() { time.Sleep(300 * time.Millisecond); s.stop() }()
 }
+
+// stop ends the app (from the window, or the tray's Quit).
+func (s *Server) stop() { s.quitOnce.Do(func() { close(s.quit) }) }
 
 // watch keeps the status alive if Discord restarts, and closes the app when
 // its window is gone and no status is showing.
@@ -286,7 +329,7 @@ func (s *Server) watch() {
 		s.mu.Lock()
 		if s.active != "" && !s.ipc.Connected() {
 			if err := s.applyLocked(s.active, true); err != nil {
-				s.lastErr = "Reconnecting to Discord: " + err.Error()
+				s.lastErr = fmt.Sprintf("Reconnecting to Discord: %s", err)
 			} else {
 				s.lastErr = ""
 			}
@@ -295,8 +338,10 @@ func (s *Server) watch() {
 		s.rotateLocked()
 		window := s.windowOn && time.Since(s.lastPing) < 20*time.Second
 		showing := s.active != ""
+		keep := s.keepAlive || s.tray != nil
+		s.tray.SetTip(s.tipLocked())
 		s.mu.Unlock()
-		if window || showing || s.keepAlive {
+		if window || showing || keep {
 			idle = 0
 			continue
 		}
@@ -342,7 +387,7 @@ func (s *Server) checkLaunchersLocked() {
 	s.game = detectPrismGame(run)
 	seen := ""
 	if s.game != nil {
-		seen = s.game.key + "|" + s.game.Icon
+		seen = s.game.key + "|" + s.game.Icon + "|" + s.game.Server
 	}
 	var open *Profile
 	// A running Prism instance wins over the launcher profiles.
@@ -440,4 +485,77 @@ func (s *Server) hExportArt(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = openFolder(dir)
 	writeJSON(w, map[string]any{"ok": true, "dir": dir})
+}
+
+// ---- Tray icon
+
+const (
+	trayOpen  = 1
+	trayStop  = 2
+	trayQuitM = 3
+	trayFirst = 100 // profiles start here
+)
+
+func (s *Server) tipLocked() string {
+	if s.active == "" {
+		return tr("Legend Presence: not showing")
+	}
+	if p := s.store.find(s.active); p != nil {
+		return tr("Legend Presence: showing {0}", clip(p.Name, 40))
+	}
+	return "Legend Presence"
+}
+
+func (s *Server) trayMenu() []TrayItem {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items := []TrayItem{{ID: trayOpen, Text: tr("Open Legend Presence")}, {Sep: true}}
+	for i, p := range s.store.Profiles {
+		if i >= 25 {
+			break
+		}
+		name := p.Name
+		if name == "" {
+			name = tr("Untitled")
+		}
+		items = append(items, TrayItem{ID: trayFirst + i, Text: clip(name, 40), Checked: p.ID == s.active})
+	}
+	items = append(items, TrayItem{Sep: true}, TrayItem{ID: trayStop, Text: tr("Stop showing"), Disabled: s.active == ""}, TrayItem{ID: trayQuitM, Text: tr("Quit")})
+	return items
+}
+
+func (s *Server) trayPick(id int) {
+	switch id {
+	case trayOpen:
+		FocusOrOpen("Legend Presence")
+		return
+	case trayQuitM:
+		s.mu.Lock()
+		_ = s.clearLocked()
+		s.mu.Unlock()
+		s.stop()
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == trayStop {
+		_ = s.clearLocked()
+		s.autoOn = ""
+	} else if i := id - trayFirst; i >= 0 && i < len(s.store.Profiles) {
+		if err := s.applyLocked(s.store.Profiles[i].ID, false); err != nil {
+			s.lastErr = err.Error()
+			s.tray.Notify(tr("Could not show that status"), clip(err.Error(), 200))
+		} else {
+			s.lastErr = ""
+		}
+	}
+	s.tray.SetTip(s.tipLocked())
+}
+
+// startTrayLocked shows the tray icon if it is turned on and not showing yet.
+func (s *Server) startTrayLocked() {
+	if s.tray != nil || !s.store.trayOn() {
+		return
+	}
+	s.tray = StartTray("LegendPresenceTray", s.tipLocked(), &Tray{Menu: s.trayMenu, OnPick: s.trayPick, OnClick: func() { FocusOrOpen("Legend Presence") }})
 }

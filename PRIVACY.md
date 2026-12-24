@@ -1,6 +1,6 @@
 # Privacy policy for Legend Presence
 
-Last updated: December 23, 2026
+Last updated: December 24, 2026
 
 Legend Presence is a free Windows app made by Legend, one person, not a company. Short version: your profiles stay on your PC, and the app sends nothing to me.
 
@@ -23,13 +23,19 @@ To switch your status when Prism Launcher, the Modrinth App or CurseForge is ope
 
 While Prism Launcher and Minecraft are running, it also reads the instance's name, icon name, Minecraft version and mod loader from Prism's own files in `%AppData%\PrismLauncher`. It never reads your Prism accounts file. Only what you put in your status, like the instance name, goes to Discord.
 
+If you turn on **Show which server I'm on** or **Add a button with the server address** (both are off until you turn them on), the app also reads the server address from that instance's `latest.log`, and that address becomes part of your public status. Addresses that are only numbers are shown as "a server". The button links to a page on mcsrvstat.us, which someone visits only if they click it.
+
 If the instance was made from a Modrinth modpack, the app asks Modrinth's public API (api.modrinth.com) for that modpack's icon link, once. Modrinth sees your IP address and the modpack's name, nothing else.
+
+## In the tray
+
+When you close the window, the app can keep running next to the clock so your status keeps switching by itself. You can turn that off in Settings, and Quit in the tray menu stops it.
 
 ## When the app goes online
 
 There are no accounts, ads, analytics or tracking. The app opens links in your browser only when you click them.
 
-The logo library and the preview load pictures straight from the sites that host them: Wikimedia Commons (upload.wikimedia.org), GitHub (avatars.githubusercontent.com and raw.githubusercontent.com), Steam's image server, and wsrv.nl, a free image service that makes Steam pictures and Prism icons square. Like any website, those sites see your IP address when a picture loads. If you put a picture in a profile, Discord loads it from there for everyone who sees your status.
+The logo library and the preview load pictures straight from the sites that host them: Wikimedia Commons (upload.wikimedia.org), GitHub (avatars.githubusercontent.com and raw.githubusercontent.com), Steam's image server, Google Fonts (fonts.gstatic.com) for the animated pictures, and wsrv.nl, a free image service that makes Steam pictures and Prism icons square. Like any website, those sites see your IP address when a picture loads. If you put a picture in a profile, Discord loads it from there for everyone who sees your status.
 
 ## Share codes
 

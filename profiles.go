@@ -15,13 +15,15 @@ import (
 type Profile struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
-	Icon       string `json:"icon"`       // built-in art key used for the sidebar and preview
-	AppID      string `json:"appId"`      // optional: overrides the main Application ID
-	Type       int    `json:"type"`       // 0 Playing, 2 Listening to, 3 Watching, 5 Competing in
-	Show       int    `json:"show"`       // what the member list shows: 0 app name, 1 second line, 2 description
-	Details    string `json:"details"`    // description (first line)
-	State      string `json:"state"`      // second line
-	LargeImage string `json:"largeImage"` // asset key or https link
+	Icon       string `json:"icon"`                   // built-in art key used for the sidebar and preview
+	AppID      string `json:"appId"`                  // optional: overrides the main Application ID
+	Type       int    `json:"type"`                   // 0 Playing, 2 Listening to, 3 Watching, 5 Competing in
+	Show       int    `json:"show"`                   // what the member list shows: 0 app name, 1 second line, 2 description
+	Details    string `json:"details"`                // description (first line)
+	State      string `json:"state"`                  // second line
+	LargeImage string `json:"largeImage"`             // asset key or https link
+	ShowServer bool   `json:"showServer,omitempty"`   // Prism profiles: second line says which server you are on
+	ServerBtn  bool   `json:"serverButton,omitempty"` // Prism profiles: a button that opens the server's page
 	LargeText  string `json:"largeText"`
 	SmallImage string `json:"smallImage"`
 	SmallText  string `json:"smallText"`
@@ -58,12 +60,28 @@ type Store struct {
 	Theme       *Theme    `json:"theme,omitempty"`       // the look picked in Settings
 	Rotate      Rotate    `json:"rotate"`                // take turns showing profiles
 	LogosV2     bool      `json:"logosV2"`               // built-in profiles moved to the logo library
+	Lang        string    `json:"lang,omitempty"`        // language of the app, like "ar"; empty means English
+	Links       []Link    `json:"links,omitempty"`       // your own links, for one-click buttons
+	Tray        *bool     `json:"tray,omitempty"`        // keep running in the tray (nil means yes)
+	SetupDone   bool      `json:"setupDone,omitempty"`   // the first-time setup was finished
+	TrayHinted  bool      `json:"trayHinted,omitempty"`  // told once that closing the window keeps the app in the tray
 }
+
+// Link is one of your own pages, like your GitHub, saved once in Settings so
+// any profile can get a button for it with one click.
+type Link struct {
+	Kind string `json:"kind"` // github, youtube, tiktok, twitch, kick, x, instagram, site
+	URL  string `json:"url"`
+}
+
+func (s *Store) trayOn() bool { return s.Tray == nil || *s.Tray }
 
 // Theme is a mode (the greys) plus an accent colour, both picked in Settings.
 type Theme struct {
 	Mode   string `json:"mode"`
 	Accent string `json:"accent"`
+	Font   string `json:"font,omitempty"` // the text font, like "bahnschrift"
+	Size   int    `json:"size,omitempty"` // text size in percent, 90 to 125
 }
 
 var storeMu sync.Mutex
@@ -106,7 +124,28 @@ func loadStore() *Store {
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	s := &Store{}
+	// The installer can leave a note about how to start: with the ready-made
+	// profiles (the default), with or without the launcher ones, or empty,
+	// and the language picked in setup.
+	first := struct {
+		Profiles  string `json:"profiles"`
+		Launchers *bool  `json:"launchers"`
+		Lang      string `json:"lang"`
+	}{}
+	notePath := filepath.Join(dataDir(), "first-run.json")
+	if b, err := os.ReadFile(notePath); err == nil {
+		_ = json.Unmarshal(b, &first)
+		_ = os.Remove(notePath)
+	}
 	if b, err := os.ReadFile(storePath()); err == nil && json.Unmarshal(b, s) == nil && len(s.Profiles) > 0 {
+		changed := false
+		if first.Lang != "" && len(first.Lang) <= 8 && first.Lang != s.Lang {
+			if !s.SetupDone {
+				s.relocalize(s.Lang, first.Lang)
+			}
+			s.Lang, changed = first.Lang, true
+		}
+		setLang(uiFS, s.Lang)
 		if !s.Launchers {
 			s.Launchers = true
 			for _, lp := range launcherProfiles() {
@@ -115,23 +154,17 @@ func loadStore() *Store {
 				}
 			}
 		}
-		if s.upgradeLogos() {
+		if s.upgradeLogos() || changed {
 			_ = s.saveLocked()
 		}
 		return s
 	}
-	// The installer can leave a note about how to start: with the ready-made
-	// profiles (the default), with or without the launcher ones, or empty.
-	first := struct {
-		Profiles  string `json:"profiles"`
-		Launchers *bool  `json:"launchers"`
-	}{}
-	if b, err := os.ReadFile(filepath.Join(dataDir(), "first-run.json")); err == nil {
-		_ = json.Unmarshal(b, &first)
-		_ = os.Remove(filepath.Join(dataDir(), "first-run.json"))
+	if len(first.Lang) <= 8 {
+		s.Lang = first.Lang
 	}
+	setLang(uiFS, s.Lang)
 	if first.Profiles == "empty" {
-		s.Profiles = []Profile{{ID: "my-status", Name: "My status", Icon: "legend", Type: 0, Show: 2, LargeImage: "legend", Timer: true}}
+		s.Profiles = []Profile{myStatusProfile()}
 		s.LastActive = "my-status"
 	} else {
 		s.Profiles = defaultProfiles()
@@ -139,6 +172,9 @@ func loadStore() *Store {
 			s.Profiles = append(s.Profiles, launcherProfiles()...)
 		}
 		s.LastActive = "minecraft"
+	}
+	for i := range s.Profiles {
+		s.Profiles[i] = localize(s.Profiles[i], s.Lang)
 	}
 	s.Launchers = true
 	s.LogosV2 = true
@@ -161,6 +197,44 @@ func loadStore() *Store {
 		s.AutoApply = old.ApplyOnStart
 	}
 	return s
+}
+
+func myStatusProfile() Profile {
+	return Profile{ID: "my-status", Name: "My status", Icon: "legend", Type: 0, Show: 2, LargeImage: "legend", Timer: true}
+}
+
+// localize puts a ready-made profile's words into a language when the profile
+// is made. Words the person typed are never changed.
+func localize(p Profile, lang string) Profile {
+	t := func(s string) string { return trIn(lang, s) }
+	p.Name, p.Details, p.State = t(p.Name), t(p.Details), t(p.State)
+	p.LargeText, p.SmallText = t(p.LargeText), t(p.SmallText)
+	p.Button1, p.Button2 = t(p.Button1), t(p.Button2)
+	return p
+}
+
+// relocalize moves the ready-made profiles from one language to another while
+// the first setup is still open, so picking a language there changes them too.
+// A profile the person already edited is left as it is.
+func (s *Store) relocalize(from, to string) {
+	defs := map[string]Profile{"my-status": myStatusProfile()}
+	for _, p := range append(defaultProfiles(), launcherProfiles()...) {
+		defs[p.ID] = p
+	}
+	for i, p := range s.Profiles {
+		d, ok := defs[p.ID]
+		if !ok {
+			continue
+		}
+		old := localize(d, from)
+		if p.Name != old.Name || p.Details != old.Details || p.State != old.State || p.LargeText != old.LargeText ||
+			p.SmallText != old.SmallText || p.Button1 != old.Button1 || p.Button2 != old.Button2 {
+			continue
+		}
+		n := localize(d, to)
+		p.Name, p.Details, p.State, p.LargeText, p.SmallText, p.Button1, p.Button2 = n.Name, n.Details, n.State, n.LargeText, n.SmallText, n.Button1, n.Button2
+		s.Profiles[i] = p
+	}
 }
 
 func (s *Store) save() error {
@@ -293,7 +367,7 @@ func text(m map[string]any, key, v, name string, probs *[]string) {
 	switch n := len([]rune(v)); {
 	case n == 0:
 	case n < 2:
-		*probs = append(*probs, name+" needs at least 2 characters.")
+		*probs = append(*probs, fmt.Sprintf("%s needs at least 2 characters.", name))
 	case n > 128:
 		*probs = append(*probs, fmt.Sprintf("%s can be at most 128 characters (it has %d).", name, n))
 	default:
@@ -311,17 +385,17 @@ func image(m map[string]any, key, v, name string, probs *[]string) {
 	switch {
 	case v == "":
 	case len(v) > 256:
-		*probs = append(*probs, name+": the link is too long (Discord allows 256 characters).")
+		*probs = append(*probs, fmt.Sprintf("%s: the link is too long (Discord allows 256 characters).", name))
 	case isURL(v):
 		if !strings.HasPrefix(strings.ToLower(v), "https://") {
-			*probs = append(*probs, name+": the link must start with https://")
+			*probs = append(*probs, fmt.Sprintf("%s: the link must start with https://", name))
 		} else {
 			m[key] = v
 		}
 	case reKey.MatchString(v):
 		m[key] = strings.ToLower(v)
 	default:
-		*probs = append(*probs, name+": use a picture name from Art Assets, or a link starting with https://")
+		*probs = append(*probs, fmt.Sprintf("%s: use a picture name from Art Assets, or a link starting with https://", name))
 	}
 }
 
@@ -332,7 +406,7 @@ func link(m map[string]any, key, v, name string, probs *[]string) {
 		return
 	}
 	if !strings.HasPrefix(strings.ToLower(v), "https://") || len(v) > 256 {
-		*probs = append(*probs, name+": the link must start with https:// and be under 256 characters.")
+		*probs = append(*probs, fmt.Sprintf("%s: the link must start with https:// and be under 256 characters.", name))
 		return
 	}
 	m[key] = v
@@ -344,11 +418,11 @@ func button(list *[]any, label, url, name string, probs *[]string) {
 		return
 	}
 	if n := len([]rune(label)); n == 0 || n > 32 {
-		*probs = append(*probs, name+": the text needs 1 to 32 characters.")
+		*probs = append(*probs, fmt.Sprintf("%s: the text needs 1 to 32 characters.", name))
 		return
 	}
 	if !strings.HasPrefix(strings.ToLower(url), "https://") || len(url) > 512 {
-		*probs = append(*probs, name+": the link must start with https://")
+		*probs = append(*probs, fmt.Sprintf("%s: the link must start with https://", name))
 		return
 	}
 	*list = append(*list, map[string]any{"label": label, "url": url})

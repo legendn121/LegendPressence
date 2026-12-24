@@ -1,6 +1,6 @@
 # Third-party code and services
 
-Last checked: December 23, 2026
+Last checked: December 24, 2026
 
 ## Code
 
@@ -20,6 +20,9 @@ The app does not include any logo files. Its library is a list of links to pictu
 - **GitHub** profile pictures of Prism Launcher, Modrinth, Godot, Obsidian and GitHub itself.
 - **Prism Launcher's** own instance icons, from its public GitHub repository, also made square by wsrv.nl.
 - **Modrinth** modpack icons, found through Modrinth's public API while a Modrinth-made instance runs.
+
+- **Noto Emoji** animated pictures by Google (fonts.gstatic.com), CC BY 4.0.
+- **mcsrvstat.us**, a free Minecraft server status site, is where the optional server button links.
 
 Every logo, game picture and name belongs to its owner. They are only used to show what you are playing, watching or using, the same way Discord shows a game's icon. Legend Presence is not affiliated with or endorsed by any of them. If you own one of these logos and want it removed, email LegendN121121@gmail.com.
 

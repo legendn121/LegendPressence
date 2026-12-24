@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Legend Presence</title>
-<link rel="icon" href="art/face.png">
+<link rel="icon" href="icon.png">
 <script src="theme.js"></script>
+<script src="locales/en.js"></script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header id="appbar">
-  <div class="brand"><img src="art/face.png" alt=""><div><b>Legend Presence</b><small id="ver"></small></div></div>
+  <div class="brand"><img src="icon.png" alt=""><b>Legend Presence</b></div>
   <div id="pill" class="pill"><span class="dot"></span><span id="pillText">Not showing</span></div>
   <div class="spacer"></div>
   <button id="stop" hidden>Stop showing</button>
@@ -31,11 +32,10 @@
 
 <aside id="previewCol">
   <h2 class="pv-title">Preview</h2>
-  <p class="pv-sub">Roughly how other people see you on Discord.</p>
   <div class="pv-label">Member list</div>
   <div class="member">
     <div class="avatar"><img src="art/face.png" alt=""><i></i></div>
-    <div><b id="pvUser">You</b><small id="pvLine">Playing …</small></div>
+    <div><b id="pvUser" class="notr">You</b><small id="pvLine">Playing …</small></div>
   </div>
   <div class="pv-label">Profile</div>
   <div class="card">
@@ -45,13 +45,13 @@
       <div class="act">
         <div class="act-img"><img id="pvBig" alt=""><img id="pvSmall" class="small" alt=""></div>
         <div class="act-text">
-          <b id="pvName"></b>
-          <span id="pvDetails"></span>
-          <span id="pvState"></span>
+          <b id="pvName" class="notr"></b>
+          <span id="pvDetails" class="notr"></span>
+          <span id="pvState" class="notr"></span>
           <span id="pvTime" class="time"></span>
         </div>
       </div>
-      <div id="pvButtons"></div>
+      <div id="pvButtons" class="notr"></div>
     </div>
   </div>
   <p class="hint" id="pvHint"></p>
@@ -65,10 +65,11 @@
   </div>
   <div id="libCats" class="lib-cats" role="group" aria-label="Category"></div>
   <div id="libGrid" class="lib-grid"></div>
-  <p class="lib-note">Logos come from Wikimedia Commons, Steam, GitHub and Prism Launcher, and belong to their owners. Discord loads them straight from those sites, so there is nothing to upload. Built-in pictures need uploading once (see Settings).</p>
+  <p class="lib-note">Logos belong to their owners. Built-in pictures need uploading once (see Settings). Animated pictures are Noto Emoji by Google (CC BY 4.0).</p>
 </dialog>
 
 <div id="toast"></div>
+<script src="i18n.js"></script>
 <script src="logos.js"></script>
 <script src="app.js"></script>
 </body>

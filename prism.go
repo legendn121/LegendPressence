@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,8 +54,9 @@ type prismGame struct {
 	Version  string `json:"version"`
 	Loader   string `json:"loader"`
 	Pack     string `json:"pack"`
-	Icon     string `json:"icon"`  // https link Discord can load
-	Since    int64  `json:"since"` // unix seconds the game was started
+	Icon     string `json:"icon"`   // https link Discord can load
+	Since    int64  `json:"since"`  // unix seconds the game was started
+	Server   string `json:"server"` // "Singleplayer", a server address, or "" if not in a world yet
 	key      string
 }
 
@@ -138,10 +141,77 @@ func detectPrismGame(run map[string]bool) *prismGame {
 			g.Version, g.Loader = packInfo(filepath.Join(bestDir, "mmc-pack.json"))
 			g.Icon = instanceIcon(strings.TrimSpace(best["iconKey"]))
 			g.key = bestDir + "|" + strconv.FormatInt(bestAt, 10)
+			g.Server = logServer(filepath.Join(bestDir, sub, "logs", "latest.log"))
 			return g
 		}
 	}
 	return nil
+}
+
+// logServer reads the end of latest.log and says where the player went last:
+// "Singleplayer", a server address like play.example.com, or "" if unknown.
+// Number-only addresses (like 192.168.1.5) become "a server" so a private
+// IP never ends up on Discord.
+func logServer(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	const tail = 512 << 10
+	if st, err := f.Stat(); err == nil && st.Size() > tail {
+		f.Seek(st.Size()-tail, 0)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, tail))
+	return serverFromLog(string(b))
+}
+
+func serverFromLog(log string) string {
+	server, at := "", -1
+	for i := 0; ; {
+		j := strings.Index(log[i:], "Connecting to ")
+		if j < 0 {
+			break
+		}
+		j += i
+		line := log[j+len("Connecting to "):]
+		if k := strings.IndexAny(line, "\r\n"); k >= 0 {
+			line = line[:k]
+		}
+		host := strings.TrimSpace(line)
+		if c := strings.Index(host, ","); c >= 0 {
+			host = strings.TrimSpace(host[:c])
+		}
+		// Mods also log "Connecting to ..." for their own services; a server line has ", port".
+		if strings.Contains(line, ",") && host != "" && !strings.ContainsAny(host, " '\"") {
+			server, at = host, j
+		}
+		i = j + 1
+	}
+	if k := strings.LastIndex(log, "Starting integrated minecraft server"); k > at {
+		return "Singleplayer"
+	}
+	if server == "" {
+		return ""
+	}
+	if net.ParseIP(strings.Trim(server, "[]")) != nil {
+		return "a server"
+	}
+	return strings.ToLower(server)
+}
+
+// serverLine is the text shown for the server, in the app's language:
+// "On play.example.com", "On a server" or "Singleplayer".
+func serverLine(s string) string {
+	switch s {
+	case "":
+		return ""
+	case "Singleplayer":
+		return tr("Singleplayer")
+	case "a server":
+		return tr("On {0}", tr("a server"))
+	}
+	return tr("On {0}", s)
 }
 
 // packInfo reads the Minecraft version and mod loader from mmc-pack.json.
@@ -233,7 +303,18 @@ func fill(p Profile, g *prismGame) Profile {
 	if g == nil {
 		g = &prismGame{Instance: "Minecraft", Icon: logoPrism}
 	}
-	r := strings.NewReplacer("{instance}", g.Instance, "{version}", g.Version, "{loader}", g.Loader, "{pack}", g.Pack)
+	if p.ShowServer && g.Server != "" {
+		p.State = serverLine(g.Server)
+	}
+	if p.ServerBtn && g.Server != "" && g.Server != "Singleplayer" && g.Server != "a server" {
+		label, link := clip(tr("Server: {0}", g.Server), 32), "https://mcsrvstat.us/server/"+url.PathEscape(g.Server)
+		if strings.TrimSpace(p.Button1) == "" {
+			p.Button1, p.Button1URL = label, link
+		} else if strings.TrimSpace(p.Button2) == "" {
+			p.Button2, p.Button2URL = label, link
+		}
+	}
+	r := strings.NewReplacer("{instance}", g.Instance, "{version}", g.Version, "{loader}", g.Loader, "{pack}", g.Pack, "{server}", g.Server)
 	tidy := func(s string) string {
 		if !strings.Contains(s, "{") {
 			return s
@@ -260,10 +341,41 @@ func prismGameProfile() Profile {
 		SmallImage: logoPrism, SmallText: "Prism Launcher", Timer: true, Launcher: "prism:game"}
 }
 
+// dropSongProfiles cleans up after a test build that could follow Spotify: its
+// ready-made profile goes away, and other profiles lose the links to it.
+func (s *Store) dropSongProfiles() bool {
+	changed := false
+	keep := s.Profiles[:0]
+	for _, p := range s.Profiles {
+		if p.ID == "spotify-song" {
+			changed = true
+			continue
+		}
+		if p.Launcher == "spotify:song" {
+			p.Launcher, changed = "", true
+		}
+		if p.LargeImage == "spotify:cover" {
+			p.LargeImage, changed = logoSpotify, true
+		}
+		if strings.HasPrefix(p.Button1URL, "spotify:") {
+			p.Button1, p.Button1URL, changed = "", "", true
+		}
+		if strings.HasPrefix(p.Button2URL, "spotify:") {
+			p.Button2, p.Button2URL, changed = "", "", true
+		}
+		if strings.HasPrefix(p.DetailsURL, "spotify:") {
+			p.DetailsURL, changed = "", true
+		}
+		keep = append(keep, p)
+	}
+	s.Profiles = keep
+	return changed
+}
+
 // upgradeLogos swaps the old built-in pictures for the logo library, once.
 // Only profiles that still use the old default picture are changed.
 func (s *Store) upgradeLogos() bool {
-	changed := false
+	changed := s.dropSongProfiles()
 	// Discord crops pictures to a square, so the wide YouTube logo became the square one.
 	for i := range s.Profiles {
 		p := &s.Profiles[i]
@@ -330,4 +442,13 @@ func steamLogo(u string) string {
 		"534380": "&filt=negate", "292030": "&filt=negate",
 	}[m[1]]
 	return "https://wsrv.nl/?url=cdn.cloudflare.steamstatic.com/steam/apps/" + m[1] + "/logo.png&trim=10" + extra + "&w=512&h=512&fit=contain&output=png"
+}
+
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
