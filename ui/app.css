@@ -81,7 +81,7 @@ label { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px
 .tile.pop .ic { animation: pop .18s ease-out; }
 @keyframes pop { 0% { transform: translateY(0) scale(.9); } 100% { transform: none; } }
 .tile .live { position: absolute; right: -4px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); border: 2px solid var(--side); }
-.tile.add .ic { font-size: 20px; color: var(--ink2); line-height: 1; }
+.tile.add .ic { font-size: 20px; line-height: 28px; color: var(--ink2); }
 .tile .gear svg { width: 20px; height: 20px; fill: currentColor; }
 .dock-end { margin-left: auto; display: flex; border-left: 1px solid var(--line-2); }
 #settingsBtn { width: auto; min-width: 76px; }
@@ -181,8 +181,8 @@ dialog#lib::backdrop { background: rgba(0, 0, 0, .5); }
 .lib-cats { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 12px; border-bottom: 1px solid var(--line); }
 .lib-cats button { padding: 2px 9px; background: none; border-color: transparent; color: var(--ink2); }
 .lib-cats button.on { background: var(--o4); color: var(--ink); }
-.lib-grid { flex: 1; overflow: auto; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; }
-.lib-grid button { height: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; background: transparent; border: 2px solid transparent; border-radius: 8px; color: var(--ink2); }
+.lib-grid { flex: 1; overflow: auto; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; grid-auto-rows: max-content; }
+.lib-grid button { min-height: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; background: transparent; border: 2px solid transparent; border-radius: 8px; color: var(--ink2); }
 .lib-grid button:hover { background: var(--o2); color: var(--ink); }
 .lib-grid button.on { border-color: var(--accent); color: var(--ink); }
 .lib-grid .th { width: 56px; height: 56px; border-radius: 3px; display: grid; place-items: center; overflow: hidden; }
@@ -192,7 +192,6 @@ dialog#lib::backdrop { background: rgba(0, 0, 0, .5); }
 .lib-note { margin: 0; padding: 10px 18px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink3); }
 .vars { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .vars code { font: 12px Consolas, ui-monospace, monospace; padding: 2px 6px; border-radius: 4px; background: var(--o2); color: var(--ink); }
-#add { margin-top: 6px; }
 
 details.sec > summary::-webkit-details-marker { display: none; }
 details.sec > summary:hover { background: var(--o1); }
