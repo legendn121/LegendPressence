@@ -1,12 +1,12 @@
 # Privacy policy for Legend Presence
 
-Last updated: December 24, 2026
+Last updated: December 28, 2026
 
 Legend Presence is a free Windows app made by Legend, one person, not a company. Short version: your profiles stay on your PC, and the app sends nothing to me.
 
 ## What the app saves
 
-- **Your profiles and settings**, including the Discord Application ID you type in. Saved in `%AppData%\DiscordStatusApp\profiles.json`.
+- **Your profiles and settings**, including the Discord Application ID you type in. Saved in `%AppData%\DiscordStatusApp\profiles.json`, with a copy of the save before it next to it in case that file gets damaged.
 - **Window data** used by the built-in Microsoft Edge WebView2 window. Saved in `%LocalAppData%\DiscordStatusApp`.
 
 You can delete these whenever you want. The uninstaller also asks if you want them deleted.
@@ -23,7 +23,7 @@ To switch your status when Prism Launcher, the Modrinth App or CurseForge is ope
 
 While Prism Launcher and Minecraft are running, it also reads the instance's name, icon name, Minecraft version and mod loader from Prism's own files in `%AppData%\PrismLauncher`. It never reads your Prism accounts file. Only what you put in your status, like the instance name, goes to Discord.
 
-If you turn on **Show which server I'm on** or **Add a button with the server address** (both are off until you turn them on), the app also reads the server address from that instance's `latest.log`, and that address becomes part of your public status. Addresses that are only numbers are shown as "a server". The button links to a page on mcsrvstat.us, which someone visits only if they click it.
+If you turn on **Show which server I'm on** or **Add a button with the server address** (both are off until you turn them on), the app also reads the server address from that instance's `latest.log`, and that address becomes part of your public status. IP addresses, names on your own network and common home server names (like No-IP or DuckDNS) are shown as "a server" instead. The button links to a page on mcsrvstat.us, which someone visits only if they click it.
 
 If the instance was made from a Modrinth modpack, the app asks Modrinth's public API (api.modrinth.com) for that modpack's icon link, once. Modrinth sees your IP address and the modpack's name, nothing else.
 

@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 NAME = "Legend Presence"
 KEY = "LegendPresence"  # registry key and install folder
 OLD_EXES = ["Discord Status.exe"]  # names earlier versions used

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -94,7 +96,53 @@ func dataDir() string {
 	return filepath.Join(base, "DiscordStatusApp")
 }
 
-func storePath() string { return filepath.Join(dataDir(), "profiles.json") }
+func storePath() string  { return filepath.Join(dataDir(), "profiles.json") }
+func backupPath() string { return filepath.Join(dataDir(), "profiles.backup.json") }
+
+// readStoreFile reads one saved file. A file cut short or filled with zeros by
+// a crash, or with something in it that doesn't belong, is an error.
+func readStoreFile(path string) (*Store, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{}
+	if err := json.Unmarshal(b, s); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+// readStore finds your saved profiles. If profiles.json is damaged or missing
+// it uses the copy from the save before. The damaged file is kept beside it,
+// never written over, so nothing in it is lost for good. nil means there is
+// nothing saved yet.
+func readStore() (s *Store, restored bool) {
+	s, err := readStoreFile(storePath())
+	if err == nil {
+		return s, false
+	}
+	partly := s
+	if !os.IsNotExist(err) {
+		if s == nil { // it's there but can't be read, for example while another program has it open
+			time.Sleep(300 * time.Millisecond)
+			if s, err = readStoreFile(storePath()); err == nil {
+				return s, false
+			}
+			partly = s
+		}
+		_ = os.Rename(storePath(), filepath.Join(dataDir(), "profiles.damaged-"+time.Now().Format("20060102-150405")+".json"))
+	}
+	if b, err := readStoreFile(backupPath()); err == nil && len(b.Profiles) > 0 {
+		return b, true
+	}
+	// No copy. If only one field was wrong, the rest could still be read.
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) && partly != nil && len(partly.Profiles) > 0 {
+		return partly, true
+	}
+	return nil, false
+}
 
 // Launcher profiles switch on by themselves while that launcher is open.
 func launcherProfiles() []Profile {
@@ -123,7 +171,6 @@ func defaultProfiles() []Profile {
 func loadStore() *Store {
 	storeMu.Lock()
 	defer storeMu.Unlock()
-	s := &Store{}
 	// The installer can leave a note about how to start: with the ready-made
 	// profiles (the default), with or without the launcher ones, or empty,
 	// and the language picked in setup.
@@ -137,8 +184,8 @@ func loadStore() *Store {
 		_ = json.Unmarshal(b, &first)
 		_ = os.Remove(notePath)
 	}
-	if b, err := os.ReadFile(storePath()); err == nil && json.Unmarshal(b, s) == nil && len(s.Profiles) > 0 {
-		changed := false
+	s, changed := readStore()
+	if s != nil && len(s.Profiles) > 0 {
 		if first.Lang != "" && len(first.Lang) <= 8 && first.Lang != s.Lang {
 			if !s.SetupDone {
 				s.relocalize(s.Lang, first.Lang)
@@ -158,6 +205,9 @@ func loadStore() *Store {
 			_ = s.saveLocked()
 		}
 		return s
+	}
+	if s == nil {
+		s = &Store{}
 	}
 	if len(first.Lang) <= 8 {
 		s.Lang = first.Lang
@@ -248,12 +298,38 @@ func (s *Store) saveLocked() error {
 	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(s, "", "  ")
-	tmp := storePath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, storePath())
+	// Keep the last good save as a copy before replacing it.
+	if old, err := readStoreFile(storePath()); err == nil && len(old.Profiles) > 0 {
+		if raw, err := os.ReadFile(storePath()); err == nil && !bytes.Equal(raw, b) {
+			_ = writeSafely(backupPath(), raw)
+		}
+	}
+	return writeSafely(storePath(), b)
+}
+
+// writeSafely writes a new file, waits until it is really on the disk, and
+// only then puts it in place of the old one.
+func writeSafely(path string, b []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (s *Store) find(id string) *Profile {

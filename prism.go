@@ -150,8 +150,8 @@ func detectPrismGame(run map[string]bool) *prismGame {
 
 // logServer reads the end of latest.log and says where the player went last:
 // "Singleplayer", a server address like play.example.com, or "" if unknown.
-// Number-only addresses (like 192.168.1.5) become "a server" so a private
-// IP never ends up on Discord.
+// Private addresses (see privateServer) become "a server" so they never end up
+// on Discord.
 func logServer(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -194,10 +194,43 @@ func serverFromLog(log string) string {
 	if server == "" {
 		return ""
 	}
-	if net.ParseIP(strings.Trim(server, "[]")) != nil {
+	server = strings.TrimRight(strings.ToLower(server), ".")
+	if privateServer(server) {
 		return "a server"
 	}
-	return strings.ToLower(server)
+	return server
+}
+
+// Names people use for a server at home. They lead straight to someone's own
+// internet connection.
+var homeServerNames = []string{
+	"ddns.net", "ddnsking.com", "hopto.org", "zapto.org", "sytes.net", "servegame.com", "servebeer.com", "serveminecraft.net",
+	"myftp.org", "myftp.biz", "myvnc.com", "redirectme.net", "bounceme.net", "3utilities.com", "gotdns.ch", "webhop.me", "onthewifi.com",
+	"viewdns.net", "no-ip.org", "no-ip.biz", "no-ip.info", "noip.me", "duckdns.org", "dyndns.org", "dyndns.info", "dyndns.tv", "homeip.net",
+	"dnsalias.com", "dynu.net", "dynu.com", "freeddns.org", "mooo.com", "chickenkiller.com", "us.to", "strangled.net", "ignorelist.com",
+	"dynv6.net", "ddnss.de", "spdns.de", "spdns.org", "selfhost.eu", "myfritz.net", "synology.me", "myqnapcloud.com", "asuscomm.com",
+	"tplinkdns.com", "sn.mynetname.net", "nip.io", "sslip.io",
+	"local", "lan", "home", "internal", "localdomain", "home.arpa", "localhost", "ts.net",
+}
+
+// privateServer is true for an address that should not end up on your
+// profile: a plain IP in any form, a PC on your own network, or a home server.
+func privateServer(host string) bool {
+	h := strings.Trim(host, "[]")
+	if i := strings.IndexByte(h, '%'); i >= 0 { // fe80::1%12
+		h = h[:i]
+	}
+	// Names always have a dot, and never end in a number.
+	last := h[strings.LastIndexByte(h, '.')+1:]
+	if h == "" || last == h || net.ParseIP(h) != nil || strings.ContainsRune(h, ':') || strings.Trim(last, "0123456789") == "" || strings.HasPrefix(last, "0x") {
+		return true
+	}
+	for _, d := range homeServerNames {
+		if h == d || strings.HasSuffix(h, "."+d) {
+			return true
+		}
+	}
+	return false
 }
 
 // serverLine is the text shown for the server, in the app's language:
@@ -443,7 +476,6 @@ func steamLogo(u string) string {
 	}[m[1]]
 	return "https://wsrv.nl/?url=cdn.cloudflare.steamstatic.com/steam/apps/" + m[1] + "/logo.png&trim=10" + extra + "&w=512&h=512&fit=contain&output=png"
 }
-
 
 func clip(s string, n int) string {
 	r := []rune(s)
